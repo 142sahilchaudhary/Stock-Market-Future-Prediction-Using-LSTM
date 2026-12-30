@@ -170,6 +170,61 @@ class UserRepository:
         )
         return result.matched_count == 1
 
+    @staticmethod
+    def update_avatar(
+        user_id: str | ObjectId,
+        *,
+        avatar_url: str,
+        avatar_public_id: str,
+        avatar_storage: str,
+        avatar_size_bytes: int | None = None,
+        avatar_width: int | None = None,
+        avatar_height: int | None = None,
+        db: Database | None = None,
+    ) -> bool:
+        oid = to_object_id(user_id)
+        if oid is None:
+            return False
+        now = utc_now()
+        result = _db(db).users.update_one(
+            {"_id": oid},
+            {
+                "$set": {
+                    "avatar_url": avatar_url,
+                    "avatar_public_id": avatar_public_id,
+                    "avatar_storage": avatar_storage,
+                    "avatar_size_bytes": avatar_size_bytes,
+                    "avatar_width": avatar_width,
+                    "avatar_height": avatar_height,
+                    "avatar_updated_at": now,
+                    "updated_at": now,
+                }
+            },
+        )
+        return result.matched_count == 1
+
+    @staticmethod
+    def clear_avatar(user_id: str | ObjectId, db: Database | None = None) -> bool:
+        oid = to_object_id(user_id)
+        if oid is None:
+            return False
+        result = _db(db).users.update_one(
+            {"_id": oid},
+            {
+                "$unset": {
+                    "avatar_url": "",
+                    "avatar_public_id": "",
+                    "avatar_storage": "",
+                    "avatar_size_bytes": "",
+                    "avatar_width": "",
+                    "avatar_height": "",
+                    "avatar_updated_at": "",
+                },
+                "$set": {"updated_at": utc_now()},
+            },
+        )
+        return result.matched_count == 1
+
 
 # ---------------------------------------------------------------------------
 # Stocks Repository (deduplicated catalog)

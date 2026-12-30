@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Reports & Exports — {{ app_name }}{% endblock %}
+{% block page_title %}Reports, Exports &amp; Power BI Hub{% endblock %}
+{% block page_subtitle %}Download structured CSV, 6-sheet Excel (XLSX), and executive PDF analytics reports{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <!-- Single Stock Export & PDF -->
+  <div class="col-lg-6">
+    <div class="sv-card h-100">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <div class="sv-kpi-icon"><i class="bi bi-file-earmark-spreadsheet"></i></div>
+        <div>
+          <h2 class="h6 fw-semibold mb-0">Stock Performance Report &amp; BI Dataset</h2>
+          <div class="text-faint small">6-sheet XLSX workbook, clean CSV, or executive PDF report</div>
+        </div>
+      </div>
+      <form id="stockReportForm" class="row g-2">
+        <div class="col-md-6">
+          <label class="form-label">Ticker Symbol</label>
+          <input type="text" id="repSymbol" class="form-control mono" value="RELIANCE.NS" placeholder="AAPL, RELIANCE.NS">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Period</label>
+          <select id="repPeriod" class="form-select">
+            {% for key, label in period_options.items() %}
+              <option value="{{ key }}" {% if key == '1y' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">Start Date <span class="text-faint">(opt.)</span></label>
+          <input type="date" id="repStart" class="form-control">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">End Date <span class="text-faint">(opt.)</span></label>
+          <input type="date" id="repEnd" class="form-control">
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-sv-outline btn-sm" data-export="csv"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+          <button type="button" class="btn btn-sv-outline btn-sm" data-export="xlsx"><i class="bi bi-file-earmark-excel text-emerald me-1"></i>Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-sv-primary btn-sm" data-export="pdf"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF Report</button>
+        </div>
+      </form>
+      <div class="text-faint small mt-3">
+        Excel sheets: <span class="mono">Historical Data</span>, <span class="mono">Daily Returns</span>, <span class="mono">Monthly Analysis</span>, <span class="mono">Performance Metrics</span>, <span class="mono">Stock Comparison</span>, <span class="mono">Model Evaluation</span>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Multi-Stock Comparison Export & PDF -->
+  <div class="col-lg-6">
+    <div class="sv-card h-100">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <div class="sv-kpi-icon"><i class="bi bi-layout-split"></i></div>
+        <div>
+          <h2 class="h6 fw-semibold mb-0">Multi-Stock Comparison Export</h2>
+          <div class="text-faint small">Aligned inner-join normalized prices &amp; volatility comparison</div>
+        </div>
+      </div>
+      <form id="cmpReportForm" class="row g-2">
+        <div class="col-12">
+          <label class="form-label">Tickers (2–5, comma-separated)</label>
+          <input type="text" id="cmpRepSymbols" class="form-control mono" value="RELIANCE.NS,TCS.NS,INFY.NS,HDFCBANK.NS,ICICIBANK.NS">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Period</label>
+          <select id="cmpRepPeriod" class="form-select">
+            {% for key, label in period_options.items() %}
+              <option value="{{ key }}" {% if key == '1y' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Start Date <span class="text-faint">(opt.)</span></label>
+          <input type="date" id="cmpRepStart" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">End Date <span class="text-faint">(opt.)</span></label>
+          <input type="date" id="cmpRepEnd" class="form-control">
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-2 mt-3">
+          <button type="button" class="btn btn-sv-outline btn-sm" data-cmp-export="csv"><i class="bi bi-filetype-csv me-1"></i>Download CSV</button>
+          <button type="button" class="btn btn-sv-outline btn-sm" data-cmp-export="xlsx"><i class="bi bi-file-earmark-excel text-emerald me-1"></i>Download Excel (.xlsx)</button>
+          <button type="button" class="btn btn-sv-primary btn-sm" data-cmp-export="pdf"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF Report</button>
+        </div>
+      </form>
+      <div class="text-faint small mt-3">
+        All text cells are sanitized against spreadsheet formula injection (<span class="mono">= + - @</span>).
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Power BI Integration Guide Card -->
+<div class="sv-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h6 fw-semibold mb-0"><i class="bi bi-bar-chart-steps text-cyan me-1"></i> Power BI Desktop Integration</h2>
+      <div class="text-faint small">Complete guide &amp; DAX measures available in <span class="mono">docs/POWER_BI_GUIDE.md</span></div>
+    </div>
+    <span class="sv-badge sv-badge-cyan">Manual Desktop Import Ready</span>
+  </div>
+  <div class="row g-3 small text-muted-sv">
+    <div class="col-md-4">
+      <div class="fw-semibold text-light mb-1">1. Export &amp; Transform</div>
+      Download any `.xlsx` workbook above, open Power BI Desktop → Get Data → Excel, skip top 2 metadata rows, and use Row 3 as headers.
+    </div>
+    <div class="col-md-4">
+      <div class="fw-semibold text-light mb-1">2. Build Star Schema</div>
+      Create the <span class="mono">DateTable</span> using <span class="mono">CALENDAR()</span> and link 1→* to <span class="mono">Historical Data</span>, <span class="mono">Daily Returns</span>, and <span class="mono">Monthly Analysis</span>.
+    </div>
+    <div class="col-md-4">
+      <div class="fw-semibold text-light mb-1">3. Add DAX Measures</div>
+      Include <span class="mono">Total Return %</span>, <span class="mono">Average Closing Price</span>, <span class="mono">Max/Min Close</span>, <span class="mono">Average Volume</span>, <span class="mono">Monthly Return %</span>, and <span class="mono">Annualized Volatility</span>.
+    </div>
+  </div>
+</div>
+
+<!-- Recent Saved LSTM Forecast PDFs -->
+<div class="sv-card">
+  <h2 class="h6 fw-semibold mb-3">Recent LSTM Forecast PDF Reports</h2>
+  {% if recent_predictions %}
+    <div class="table-responsive">
+      <table class="table sv-table table-hover small">
+        <thead>
+          <tr><th>Ticker</th><th>Model</th><th>Horizon</th><th>Est. Change</th><th>MAE / R²</th><th>Date</th><th class="text-end">Export</th></tr>
+        </thead>
+        <tbody>
+          {% for p in recent_predictions %}
+            <tr>
+              <td class="mono fw-semibold text-cyan">{{ p.ticker_symbol }}</td>
+              <td class="mono">{{ p.model_name }}</td>
+              <td><span class="sv-badge sv-badge-cyan">{{ p.forecast_horizon }}D</span></td>
+              <td class="mono {% if p.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">{{ p.predicted_change_percent | fmt_pct }}</td>
+              <td class="mono">
+                {% if p.metrics %}
+                  {{ "%.2f"|format(p.metrics.mae) }} / {{ "%.3f"|format(p.metrics.r2_score) if p.metrics.r2_score is not none else "—" }}
+                {% else %}—{% endif %}
+              </td>
+              <td class="text-faint">{{ p.created_at | fmt_dt("%Y-%m-%d") }}</td>
+              <td class="text-end">
+                <a href="{{ url_for('history.summary', prediction_id=p._id) }}" class="btn btn-sv-outline btn-sm py-0 px-2">View</a>
+                <a href="{{ url_for('history.download_pdf', prediction_id=p._id) }}" class="btn btn-sv-primary btn-sm py-0 px-2"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-faint small mb-0">No saved LSTM forecasts yet. Run a prediction to generate forecast PDF reports.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-export]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.getAttribute('data-export');
+        const params = new URLSearchParams({
+          symbol: document.getElementById('repSymbol').value.trim().toUpperCase(),
+          period: document.getElementById('repPeriod').value,
+          start_date: document.getElementById('repStart').value,
+          end_date: document.getElementById('repEnd').value,
+        });
+        window.location.href = `/exports/stock/${fmt}?${params.toString()}`;
+      });
+    });
+
+    document.querySelectorAll('[data-cmp-export]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const fmt = btn.getAttribute('data-cmp-export');
+        const params = new URLSearchParams({
+          symbols: document.getElementById('cmpRepSymbols').value.trim().toUpperCase(),
+          period: document.getElementById('cmpRepPeriod').value,
+          start_date: document.getElementById('cmpRepStart').value,
+          end_date: document.getElementById('cmpRepEnd').value,
+        });
+        window.location.href = `/exports/comparison/${fmt}?${params.toString()}`;
+      });
+    });
+  });
+</script>
+{% endblock %}

@@ -30,6 +30,10 @@ class AuthUser(UserMixin):
         self.password_hash = doc.get("password_hash", "")
         self.created_at = doc.get("created_at")
         self.updated_at = doc.get("updated_at")
+        self.avatar_url = doc.get("avatar_url") or None
+        self.avatar_public_id = doc.get("avatar_public_id") or None
+        self.avatar_storage = doc.get("avatar_storage") or None
+        self.avatar_updated_at = doc.get("avatar_updated_at")
         self._is_active = bool(doc.get("is_active", True))
 
     @property

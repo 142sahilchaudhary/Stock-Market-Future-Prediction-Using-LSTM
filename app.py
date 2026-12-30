@@ -14,11 +14,13 @@ from auth.routes import auth_bp
 from auth.services import load_user_by_id
 from config import get_config
 from database.mongodb import init_mongodb
+from routes.comparison import comparison_bp
 from routes.dashboard import dashboard_bp
 from routes.history import history_bp
 from routes.main import main_bp
 from routes.predictions import predictions_bp
 from routes.profile import profile_bp
+from routes.reports import reports_bp
 from routes.stocks import stocks_bp
 
 csrf = CSRFProtect()
@@ -84,6 +86,15 @@ def _register_error_handlers(app: Flask) -> None:
             return jsonify({"error": f"CSRF validation failed: {exc.description}"}), 400
         return render_template("404.html", title="Security Token Expired", message=exc.description), 400
 
+    @app.errorhandler(413)
+    def request_too_large(exc):
+        msg = "Uploaded file is too large. Please choose an image up to 2 MB."
+        if request.path.startswith("/api/") or "application/json" in (request.headers.get("Accept") or ""):
+            return jsonify({"error": msg}), 413
+        from flask import flash, redirect, url_for
+        flash(msg, "danger")
+        return redirect(url_for("profile.index"))
+
     @app.errorhandler(404)
     def not_found(exc):
         if request.path.startswith("/api/"):
@@ -127,8 +138,10 @@ def create_app(env_name: str | None = None, *, init_db: bool = True) -> Flask:
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(stocks_bp)
+    app.register_blueprint(comparison_bp)
     app.register_blueprint(predictions_bp)
     app.register_blueprint(history_bp)
+    app.register_blueprint(reports_bp)
     app.register_blueprint(profile_bp)
 
     _register_template_filters(app)

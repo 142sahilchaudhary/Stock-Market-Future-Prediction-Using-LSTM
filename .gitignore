@@ -23,6 +23,10 @@ saved_models/*.pth
 saved_models/*.pkl
 !saved_models/.gitkeep
 
+# Local dev uploaded avatars
+static/uploads/
+!static/uploads/.gitkeep
+
 # Temporary / generated reports
 *.pdf
 tmp/

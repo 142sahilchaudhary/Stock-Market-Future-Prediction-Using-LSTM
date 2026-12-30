@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}Stock Comparison — {{ app_name }}{% endblock %}
+{% block page_title %}Multiple Stock Comparison{% endblock %}
+{% block page_subtitle %}Compare 2 to 5 stocks fairly on aligned trading dates using normalized base-100 prices{% endblock %}
+
+{% block content %}
+<div class="sv-card mb-4">
+  <form method="GET" action="{{ url_for('comparison.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label">Tickers (2–5, comma-separated)</label>
+      <input type="text" name="symbols" id="cmpSymbolsInput" value="{{ symbols_input }}" class="form-control mono" placeholder="RELIANCE.NS,TCS.NS,INFY.NS" required>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Period</label>
+      <select name="period" class="form-select">
+        {% for key, label in period_options.items() %}
+          <option value="{{ key }}" {% if key == period %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Start Date <span class="text-faint">(opt.)</span></label>
+      <input type="date" name="start_date" value="{{ start_date or '' }}" class="form-control">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">End Date <span class="text-faint">(opt.)</span></label>
+      <input type="date" name="end_date" value="{{ end_date or '' }}" class="form-control">
+    </div>
+    <div class="col-md-2 d-grid">
+      <button type="submit" class="btn btn-sv-primary"><i class="bi bi-layout-split me-1"></i> Compare</button>
+    </div>
+  </form>
+  <div class="d-flex flex-wrap gap-2 mt-3 align-items-center">
+    <span class="text-faint small">Presets:</span>
+    <a href="{{ url_for('comparison.index', symbols='RELIANCE.NS,TCS.NS,INFY.NS,HDFCBANK.NS,ICICIBANK.NS', period=period) }}" class="sv-chip mono">India Top 5</a>
+    <a href="{{ url_for('comparison.index', symbols='AAPL,MSFT,GOOGL,AMZN', period=period) }}" class="sv-chip mono">US Tech 4</a>
+    <a href="{{ url_for('comparison.index', symbols='^NSEI,^BSESN,^GSPC', period=period) }}" class="sv-chip mono">Global Indices</a>
+  </div>
+</div>
+
+{% for w in warnings %}
+  <div class="alert alert-warning py-2 small"><i class="bi bi-exclamation-triangle me-1"></i> {{ w }}</div>
+{% endfor %}
+
+{% if error_message %}
+  <div class="sv-card border-danger border-opacity-50 text-center py-5">
+    <div class="sv-empty-icon text-rose"><i class="bi bi-exclamation-octagon"></i></div>
+    <h2 class="h5 fw-semibold">Comparison Unavailable</h2>
+    <p class="text-muted-sv small mb-0">{{ error_message }}</p>
+  </div>
+{% elif comparison %}
+  <div class="sv-card mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="d-flex flex-wrap gap-2 mb-1">
+          {% for sym in comparison.symbols %}
+            <span class="sv-badge sv-badge-cyan mono">{{ sym }}</span>
+          {% endfor %}
+          {% if comparison.mixed_currency %}
+            <span class="sv-badge sv-badge-amber">Mixed Currencies ({{ comparison.currencies | join(', ') }})</span>
+          {% endif %}
+        </div>
+        <div class="text-faint small">{{ comparison.alignment_note }}</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <a href="{{ url_for('comparison.export_csv', symbols=symbols_input, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-outline btn-sm"><i class="bi bi-filetype-csv me-1"></i>CSV</a>
+        <a href="{{ url_for('comparison.export_xlsx', symbols=symbols_input, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-outline btn-sm"><i class="bi bi-file-earmark-excel text-emerald me-1"></i>Excel</a>
+        <a href="{{ url_for('comparison.export_pdf', symbols=symbols_input, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>PDF Report</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Normalized Price Comparison & Cumulative Returns -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-1">Normalized Price Comparison (Base = 100)</h3>
+        <div class="text-faint small mb-3">Formula: (Current Price / First Available Price) × 100</div>
+        <div class="sv-chart-box"><canvas id="cmpNormChart"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-1">Cumulative Return Comparison (%)</h3>
+        <div class="text-faint small mb-3">Percentage gain/loss from first common trading date</div>
+        <div class="sv-chart-box"><canvas id="cmpCumChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Raw Historical Price & Daily Returns -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Historical Closing Price Comparison</h3>
+        <div class="sv-chart-box-sm"><canvas id="cmpCloseChart"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Daily Return Comparison (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="cmpDailyChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Volatility & Volume Comparison -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Annualized Volatility Comparison (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="cmpVolChart"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Average Daily Trading Volume</h3>
+        <div class="sv-chart-box-sm"><canvas id="cmpVolumeChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Performance Summary Table -->
+  <div class="sv-card mb-4">
+    <h3 class="h6 fw-semibold mb-3">Performance Summary Table</h3>
+    <div class="table-responsive">
+      <table class="table sv-table table-hover small">
+        <thead>
+          <tr>
+            <th>Ticker</th>
+            <th>Cur</th>
+            <th>Start Close</th>
+            <th>Latest Close</th>
+            <th>Avg Close</th>
+            <th>Cum. Return</th>
+            <th>Daily Vol</th>
+            <th>Ann. Vol</th>
+            <th>Avg Volume</th>
+            <th>Best / Worst Day</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in comparison.summary %}
+            <tr>
+              <td>
+                <div class="fw-semibold mono text-cyan">{{ r.symbol }}</div>
+                <div class="text-faint" style="font-size:0.7rem;">{{ r.company_name[:26] }}</div>
+              </td>
+              <td class="mono">{{ r.currency }}</td>
+              <td class="mono">{{ r.start_close | fmt_currency(r.currency_symbol) }}</td>
+              <td class="mono fw-semibold">{{ r.latest_close | fmt_currency(r.currency_symbol) }}</td>
+              <td class="mono">{{ r.avg_close | fmt_currency(r.currency_symbol) }}</td>
+              <td class="mono fw-semibold {% if r.cumulative_return_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+                {{ r.cumulative_return_percent | fmt_pct }}
+              </td>
+              <td class="mono">{{ "%.2f%%"|format(r.daily_volatility_percent) }}</td>
+              <td class="mono text-amber">{{ "%.2f%%"|format(r.annualized_volatility_percent) }}</td>
+              <td class="mono">{{ r.avg_volume | fmt_int }}</td>
+              <td class="mono">
+                <span class="text-emerald">{{ r.best_day_percent | fmt_pct }}</span> /
+                <span class="text-rose">{{ r.worst_day_percent | fmt_pct }}</span>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Comparison Summary Observations -->
+  <div class="sv-card mb-4">
+    <h3 class="h6 fw-semibold mb-2"><i class="bi bi-journal-text text-cyan me-1"></i> Comparison Summary</h3>
+    <ul class="list-unstyled small text-muted-sv d-grid gap-2 mb-0">
+      {% for obs in comparison.observations %}
+        <li><i class="bi bi-arrow-right-short text-cyan"></i> {{ obs }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="sv-disclaimer">
+    <i class="bi bi-info-circle me-2"></i>
+    <strong>Analytical Note:</strong> Historical return comparisons are descriptive only and do not designate any stock as the "best investment." Past performance does not guarantee future results.
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if comparison %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const cmp = {{ comparison | tojson }};
+    const palette = ['#22d3ee', '#10b981', '#f59e0b', '#a78bfa', '#f43f5e'];
+    const dates = cmp.charts.dates;
+
+    function buildDatasets(map) {
+      return cmp.symbols.map((sym, i) => ({
+        label: sym,
+        data: map[sym],
+        borderColor: palette[i % palette.length],
+        borderWidth: 2,
+        pointRadius: 0,
+        tension: 0.2,
+      }));
+    }
+
+    new Chart(document.getElementById('cmpNormChart'), {
+      type: 'line',
+      data: { labels: dates, datasets: buildDatasets(cmp.charts.normalized) },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 7 } } } },
+    });
+
+    new Chart(document.getElementById('cmpCumChart'), {
+      type: 'line',
+      data: { labels: dates, datasets: buildDatasets(cmp.charts.cumulative_returns) },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 7 } }, y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('cmpCloseChart'), {
+      type: 'line',
+      data: { labels: dates, datasets: buildDatasets(cmp.charts.close) },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 6 } } } },
+    });
+
+    new Chart(document.getElementById('cmpDailyChart'), {
+      type: 'line',
+      data: { labels: dates, datasets: buildDatasets(cmp.charts.daily_returns).map((d) => ({ ...d, borderWidth: 1.2 })) },
+      options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { x: { ticks: { maxTicksLimit: 6 } }, y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('cmpVolChart'), {
+      type: 'bar',
+      data: {
+        labels: cmp.summary.map((s) => s.symbol),
+        datasets: [{
+          label: 'Annualized Volatility %',
+          data: cmp.summary.map((s) => s.annualized_volatility_percent),
+          backgroundColor: palette.slice(0, cmp.summary.length),
+          borderRadius: 6,
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('cmpVolumeChart'), {
+      type: 'bar',
+      data: {
+        labels: cmp.summary.map((s) => s.symbol),
+        datasets: [{
+          label: 'Avg Daily Volume',
+          data: cmp.summary.map((s) => s.avg_volume),
+          backgroundColor: palette.slice(0, cmp.summary.length).map((c) => `${c}cc`),
+          borderRadius: 6,
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: (v) => v >= 1e6 ? `${(v/1e6).toFixed(1)}M` : `${(v/1e3).toFixed(0)}K` } } } },
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}

@@ -5,16 +5,72 @@
 
 {% block content %}
 <div class="row g-4 mb-4">
-  <!-- Account Summary Card -->
+  <!-- Account Summary & Profile Photo Card -->
   <div class="col-lg-4">
     <div class="sv-card h-100">
       <div class="text-center pb-3 border-bottom border-secondary border-opacity-10">
-        <div class="sv-kpi-icon mx-auto mb-3" style="width:68px;height:68px;font-size:1.8rem;">
-          <i class="bi bi-person-fill"></i>
+        {% set default_avatar = url_for('static', filename='images/default-avatar.svg') %}
+        {% set current_avatar = current_user.avatar_url or default_avatar %}
+        <div class="sv-avatar-wrap mb-3">
+          <img
+            src="{{ current_avatar }}"
+            alt="{{ current_user.full_name }}'s profile photo"
+            id="avatarPreviewImg"
+            data-original-src="{{ current_avatar }}"
+            data-full-src="{{ current_user.avatar_url or '' }}"
+            data-has-avatar="{{ 'true' if current_user.avatar_url else 'false' }}"
+            class="sv-avatar sv-avatar-lg {% if current_user.avatar_url %}sv-avatar-clickable{% endif %}"
+            {% if current_user.avatar_url %}
+              role="button"
+              tabindex="0"
+              aria-label="View full-size profile photo for {{ current_user.full_name }}"
+              title="Click to view full-size photo"
+            {% endif %}
+          >
+          <label for="avatarFileInput" class="sv-avatar-badge" title="{% if current_user.avatar_url %}Replace photo{% else %}Upload photo{% endif %}">
+            <i class="bi bi-camera-fill"></i>
+          </label>
         </div>
+
         <h2 class="h5 fw-bold mb-0">{{ current_user.full_name }}</h2>
         <div class="text-cyan small mono">@{{ current_user.username }}</div>
         <div class="text-faint small mt-1">{{ current_user.email }}</div>
+
+        <!-- Photo Upload / Replace / Remove Controls -->
+        <form id="avatarUploadForm" method="POST" action="{{ url_for('profile.upload_avatar') }}" enctype="multipart/form-data" class="mt-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="file" id="avatarFileInput" name="avatar" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="d-none">
+          <div class="d-flex flex-wrap justify-content-center gap-2">
+            <label for="avatarFileInput" class="btn btn-sv-outline btn-sm mb-0" role="button">
+              <i class="bi bi-image me-1"></i> {% if current_user.avatar_url %}Replace Photo{% else %}Upload Photo{% endif %}
+            </label>
+            <button type="submit" id="avatarSaveBtn" class="btn btn-sv-primary btn-sm d-none">
+              <i class="bi bi-cloud-arrow-up me-1"></i> Save Photo
+            </button>
+            <button type="button" id="avatarCancelBtn" class="btn btn-sv-outline btn-sm d-none">
+              Cancel
+            </button>
+          </div>
+          <div id="avatarHint" class="text-faint mt-2" style="font-size:0.72rem;">
+            JPG, JPEG, PNG or WEBP &bull; Max 2 MB &bull; Auto-resized to 400×400
+          </div>
+          <div class="mt-1">
+            {% if cloud_storage_ready %}
+              <span class="sv-badge sv-badge-emerald" style="font-size:0.68rem;"><i class="bi bi-cloud-check"></i> Cloudinary Cloud</span>
+            {% else %}
+              <span class="sv-badge sv-badge-amber" style="font-size:0.68rem;"><i class="bi bi-hdd"></i> Local Dev Storage</span>
+            {% endif %}
+          </div>
+        </form>
+
+        {% if current_user.avatar_url %}
+          <form method="POST" action="{{ url_for('profile.delete_avatar') }}" class="mt-2" onsubmit="return confirm('Remove your profile photo and revert to the default avatar?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sv-danger btn-sm py-0 px-2" style="font-size:0.76rem;">
+              <i class="bi bi-trash me-1"></i> Remove Photo
+            </button>
+          </form>
+        {% endif %}
       </div>
       <div class="pt-3 small d-grid gap-2">
         <div class="d-flex justify-content-between">
@@ -117,4 +173,132 @@
     <p class="text-faint small mb-0">No recorded account activity yet.</p>
   {% endif %}
 </div>
+
+{% if current_user.avatar_url %}
+<!-- Full-Screen Profile Photo Lightbox Viewer -->
+<div
+  id="avatarLightbox"
+  class="sv-lightbox"
+  role="dialog"
+  aria-modal="true"
+  aria-hidden="true"
+  aria-label="Full-size profile photo viewer"
+>
+  <button
+    type="button"
+    id="avatarLightboxClose"
+    class="sv-lightbox-close"
+    aria-label="Close profile photo viewer"
+  >
+    <i class="bi bi-x-lg"></i>
+  </button>
+  <img
+    id="avatarLightboxImg"
+    src="{{ current_user.avatar_url }}"
+    alt="Full-size profile photo of {{ current_user.full_name }}"
+    class="sv-lightbox-img"
+  >
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const fileInput = document.getElementById('avatarFileInput');
+    const previewImg = document.getElementById('avatarPreviewImg');
+    const saveBtn = document.getElementById('avatarSaveBtn');
+    const cancelBtn = document.getElementById('avatarCancelBtn');
+    const form = document.getElementById('avatarUploadForm');
+    if (!fileInput || !previewImg || !form) return;
+
+    const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+    const MAX_BYTES = 2 * 1024 * 1024;
+    const originalSrc = previewImg.getAttribute('data-original-src');
+
+    function resetSelection() {
+      fileInput.value = '';
+      previewImg.src = originalSrc;
+      saveBtn.classList.add('d-none');
+      cancelBtn.classList.add('d-none');
+    }
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) {
+        resetSelection();
+        return;
+      }
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        StockVision.showToast('Unsupported format. Please select a JPG, JPEG, PNG, or WEBP image.', 'danger');
+        resetSelection();
+        return;
+      }
+      if (file.size > MAX_BYTES) {
+        StockVision.showToast('Image exceeds the 2 MB maximum size limit.', 'danger');
+        resetSelection();
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        previewImg.src = ev.target.result;
+        saveBtn.classList.remove('d-none');
+        cancelBtn.classList.remove('d-none');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    cancelBtn.addEventListener('click', resetSelection);
+
+    form.addEventListener('submit', () => {
+      if (fileInput.files && fileInput.files[0]) {
+        saveBtn.disabled = true;
+        StockVision.setLoading(true, 'Uploading Profile Photo…', 'Validating, resizing to 400×400 WEBP, and saving securely.');
+      }
+    });
+
+    // Full-screen profile photo lightbox (only when a real uploaded photo exists)
+    const lightbox = document.getElementById('avatarLightbox');
+    const lightboxClose = document.getElementById('avatarLightboxClose');
+    const lightboxImg = document.getElementById('avatarLightboxImg');
+    if (lightbox && lightboxClose && lightboxImg && previewImg.getAttribute('data-has-avatar') === 'true') {
+      const fullSrc = previewImg.getAttribute('data-full-src');
+
+      function openLightbox() {
+        if (!fullSrc) return;
+        lightboxImg.src = fullSrc;
+        lightbox.classList.add('is-open');
+        lightbox.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('sv-no-scroll');
+        lightboxClose.focus();
+      }
+
+      function closeLightbox() {
+        lightbox.classList.remove('is-open');
+        lightbox.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('sv-no-scroll');
+        previewImg.focus();
+      }
+
+      previewImg.addEventListener('click', openLightbox);
+      previewImg.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          ev.preventDefault();
+          openLightbox();
+        }
+      });
+
+      lightboxClose.addEventListener('click', closeLightbox);
+      lightbox.addEventListener('click', (ev) => {
+        if (ev.target === lightbox) closeLightbox();
+      });
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape' && lightbox.classList.contains('is-open')) {
+          closeLightbox();
+        }
+      });
+    }
+  });
+</script>
 {% endblock %}

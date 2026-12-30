@@ -1,30 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Stock Analysis — {{ symbol }} — {{ app_name }}{% endblock %}
-{% block page_title %}Stock Market Analysis{% endblock %}
-{% block page_subtitle %}Real OHLCV market data via yfinance across Indian, US, and Index markets{% endblock %}
+{% block page_title %}Stock Performance Analysis{% endblock %}
+{% block page_subtitle %}Real OHLCV data, return &amp; volatility analytics, data-quality audit, and Power BI-ready exports{% endblock %}
 
 {% block content %}
-<!-- Search & Period Selector -->
+<!-- Search, Period & Date Range Selector -->
 <div class="sv-card mb-4">
   <form method="GET" action="{{ url_for('stocks.analysis') }}" class="row g-2 align-items-end">
-    <div class="col-md-5">
-      <label class="form-label">Stock Ticker Symbol</label>
-      <input type="text" name="symbol" value="{{ symbol }}" class="form-control mono" placeholder="e.g. AAPL, RELIANCE.NS, ^NSEI" required>
-    </div>
     <div class="col-md-3">
-      <label class="form-label">Historical Period</label>
+      <label class="form-label">Stock Ticker Symbol</label>
+      <input type="text" name="symbol" value="{{ symbol }}" class="form-control mono" placeholder="e.g. AAPL, RELIANCE.NS" required>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label">Analysis Period</label>
       <select name="period" class="form-select">
         {% for key, label in period_options.items() %}
           <option value="{{ key }}" {% if key == period %}selected{% endif %}>{{ label }}</option>
         {% endfor %}
       </select>
     </div>
-    <div class="col-md-2 d-grid">
-      <button type="submit" class="btn btn-sv-primary"><i class="bi bi-search me-1"></i> Load Data</button>
+    <div class="col-md-2">
+      <label class="form-label">Start Date <span class="text-faint">(opt.)</span></label>
+      <input type="date" name="start_date" value="{{ start_date or '' }}" class="form-control">
     </div>
-    <div class="col-md-2 d-grid">
-      <a href="{{ url_for('predictions.predict_page', symbol=symbol, period=(period if period in ['6mo','1y','2y','5y'] else '1y')) }}" class="btn btn-sv-outline">
-        <i class="bi bi-cpu me-1"></i> Predict LSTM
+    <div class="col-md-2">
+      <label class="form-label">End Date <span class="text-faint">(opt.)</span></label>
+      <input type="date" name="end_date" value="{{ end_date or '' }}" class="form-control">
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sv-primary flex-grow-1"><i class="bi bi-search me-1"></i> Analyze</button>
+      <a href="{{ url_for('predictions.predict_page', symbol=symbol, period=(period if period in ['6mo','1y','2y','5y'] else '1y')) }}" class="btn btn-sv-outline" title="Forecast with LSTM">
+        <i class="bi bi-cpu"></i>
       </a>
     </div>
   </form>
@@ -43,69 +49,98 @@
     <h2 class="h5 fw-semibold">Unable to Load Market Data</h2>
     <p class="text-muted-sv small mx-auto mb-0" style="max-width:520px;">{{ error_message }}</p>
   </div>
-{% elif metadata and hist_stats %}
-  <!-- Stock Overview Banner -->
+{% elif metadata and hist_stats and performance %}
+  <!-- Stock Overview Banner + Export Actions -->
   <div class="sv-card mb-4">
     <div class="row align-items-center gy-3">
-      <div class="col-md-7">
+      <div class="col-lg-6">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
           <span class="sv-badge sv-badge-cyan mono">{{ metadata.ticker_symbol }}</span>
-          <span class="sv-badge" style="background:rgba(148,163,184,0.12);color:#cbd5e1;">{{ metadata.exchange }}</span>
-          {% if metadata.sector %}
-            <span class="text-faint small">{{ metadata.sector }}</span>
+          <span class="sv-badge" style="background:rgba(148,163,184,0.12);color:#cbd5e1;">{{ metadata.exchange }} &bull; {{ metadata.currency }}</span>
+          {% if metadata.price_adjusted %}
+            <span class="sv-badge sv-badge-emerald">Adjusted Prices</span>
           {% endif %}
         </div>
         <h2 class="h4 fw-bold mb-1">{{ metadata.company_name }}</h2>
         <div class="text-faint small">
-          Latest available data date: <strong class="text-light">{{ metadata.latest_date }}</strong> &bull;
-          Period: <strong class="text-light">{{ metadata.period_label }}</strong> &bull;
-          Total records: <strong class="text-light">{{ hist_stats.total_records }}</strong>
+          Range: <strong class="text-light">{{ hist_stats.start_date }}</strong> to <strong class="text-light">{{ hist_stats.end_date }}</strong> &bull;
+          Records: <strong class="text-light">{{ hist_stats.total_records }}</strong>
         </div>
       </div>
-      <div class="col-md-5 text-md-end">
+      <div class="col-lg-6 text-lg-end">
         <div class="h2 fw-bold mb-1 mono">{{ metadata.latest_close | fmt_currency(metadata.currency_symbol) }}</div>
-        <div class="small fw-semibold {% if metadata.day_change >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+        <div class="small fw-semibold mb-2 {% if metadata.day_change >= 0 %}text-emerald{% else %}text-rose{% endif %}">
           <i class="bi {% if metadata.day_change >= 0 %}bi-caret-up-fill{% else %}bi-caret-down-fill{% endif %}"></i>
           {{ metadata.day_change | fmt_currency(metadata.currency_symbol) }} ({{ metadata.day_change_percent | fmt_pct }}) last session
+        </div>
+        <div class="d-flex flex-wrap justify-content-lg-end gap-2">
+          <a href="{{ url_for('reports.export_stock_csv', symbol=metadata.ticker_symbol, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-outline btn-sm">
+            <i class="bi bi-filetype-csv me-1"></i> CSV
+          </a>
+          <a href="{{ url_for('reports.export_stock_xlsx', symbol=metadata.ticker_symbol, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-outline btn-sm">
+            <i class="bi bi-file-earmark-excel text-emerald me-1"></i> Excel
+          </a>
+          <a href="{{ url_for('reports.export_stock_pdf', symbol=metadata.ticker_symbol, period=period, start_date=start_date, end_date=end_date) }}" class="btn btn-sv-primary btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i> PDF Report
+          </a>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Historical Statistics Cards -->
+  <!-- Performance KPI Cards -->
   <div class="row g-3 mb-4">
-    <div class="col-6 col-lg-3">
-      <div class="sv-card sv-kpi">
-        <div class="sv-kpi-label">Average Close</div>
-        <div class="sv-kpi-value h5 mb-0">{{ hist_stats.avg_close | fmt_currency(metadata.currency_symbol) }}</div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3">
-      <div class="sv-card sv-kpi">
-        <div class="sv-kpi-label">Max / Min Close</div>
-        <div class="small fw-bold mt-2">{{ hist_stats.max_close | fmt_currency(metadata.currency_symbol) }}</div>
-        <div class="text-faint small">{{ hist_stats.min_close | fmt_currency(metadata.currency_symbol) }}</div>
-      </div>
-    </div>
-    <div class="col-6 col-lg-3">
-      <div class="sv-card sv-kpi">
-        <div class="sv-kpi-label">Period Return</div>
-        <div class="sv-kpi-value h5 mb-0 {% if hist_stats.historical_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">
-          {{ hist_stats.historical_change_percent | fmt_pct }}
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Cumulative Return</div>
+        <div class="sv-kpi-value h5 mb-0 {% if hist_stats.cumulative_return_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+          {{ hist_stats.cumulative_return_percent | fmt_pct }}
         </div>
-        <div class="text-faint small">From {{ hist_stats.start_date }}</div>
+        <div class="text-faint small">Period total</div>
       </div>
     </div>
-    <div class="col-6 col-lg-3">
-      <div class="sv-card sv-kpi">
-        <div class="sv-kpi-label">Annualized Volatility</div>
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Weekly / Monthly</div>
+        <div class="small fw-bold mono mt-2 {% if (hist_stats.latest_weekly_return or 0) >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+          W: {{ hist_stats.latest_weekly_return | fmt_pct if hist_stats.latest_weekly_return is not none else 'N/A' }}
+        </div>
+        <div class="small fw-bold mono {% if (hist_stats.latest_monthly_return or 0) >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+          M: {{ hist_stats.latest_monthly_return | fmt_pct if hist_stats.latest_monthly_return is not none else 'N/A' }}
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Average Close</div>
+        <div class="sv-kpi-value h5 mb-0 mono">{{ hist_stats.avg_close | fmt_currency(metadata.currency_symbol) }}</div>
+        <div class="text-faint small">Hi: {{ hist_stats.max_close | fmt_currency(metadata.currency_symbol) }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Ann. Volatility</div>
         <div class="sv-kpi-value h5 mb-0 text-amber">{{ "%.2f"|format(hist_stats.annualized_volatility_percent) }}%</div>
         <div class="text-faint small">Daily: {{ "%.2f"|format(hist_stats.daily_volatility_percent) }}%</div>
       </div>
     </div>
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Best / Worst Day</div>
+        <div class="small fw-bold mono text-emerald mt-2">{{ hist_stats.best_day.return_percent | fmt_pct if hist_stats.best_day else 'N/A' }}</div>
+        <div class="small fw-bold mono text-rose">{{ hist_stats.worst_day.return_percent | fmt_pct if hist_stats.worst_day else 'N/A' }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-2 col-lg-4">
+      <div class="sv-card sv-kpi h-100">
+        <div class="sv-kpi-label">Avg Volume / Win%</div>
+        <div class="small fw-bold mono mt-2">{{ hist_stats.avg_volume | fmt_int }}</div>
+        <div class="text-faint small">Positive: {{ hist_stats.win_rate_percent }}%</div>
+      </div>
+    </div>
   </div>
 
-  <!-- Charts -->
+  <!-- Row 1: Price & Volume -->
   <div class="row g-4 mb-4">
     <div class="col-lg-8">
       <div class="sv-card h-100">
@@ -121,45 +156,90 @@
     </div>
   </div>
 
-  <!-- Detailed OHLC Summary + Latest User LSTM Prediction -->
-  <div class="row g-4">
+  <!-- Row 2: Cumulative Returns & Daily Returns -->
+  <div class="row g-4 mb-4">
     <div class="col-lg-6">
       <div class="sv-card h-100">
-        <h3 class="h6 fw-semibold mb-3">Latest Session &amp; Period Summary</h3>
-        <table class="table sv-table">
-          <tbody>
-            <tr><td class="text-muted-sv">Latest Open</td><td class="text-end mono">{{ metadata.latest_open | fmt_currency(metadata.currency_symbol) }}</td></tr>
-            <tr><td class="text-muted-sv">Latest High</td><td class="text-end mono">{{ metadata.latest_high | fmt_currency(metadata.currency_symbol) }}</td></tr>
-            <tr><td class="text-muted-sv">Latest Low</td><td class="text-end mono">{{ metadata.latest_low | fmt_currency(metadata.currency_symbol) }}</td></tr>
-            <tr><td class="text-muted-sv">Latest Volume</td><td class="text-end mono">{{ metadata.latest_volume | fmt_int }}</td></tr>
-            <tr><td class="text-muted-sv">Average Daily Volume</td><td class="text-end mono">{{ hist_stats.avg_volume | fmt_int }}</td></tr>
-            <tr><td class="text-muted-sv">Peak Close Date</td><td class="text-end">{{ hist_stats.max_close_date }}</td></tr>
-            <tr><td class="text-muted-sv">Lowest Close Date</td><td class="text-end">{{ hist_stats.min_close_date }}</td></tr>
-          </tbody>
-        </table>
+        <h3 class="h6 fw-semibold mb-3">Cumulative Returns (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="cumReturnChart"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Daily Percentage Returns (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="dailyReturnChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 3: Monthly Returns & Rolling Volatility -->
+  <div class="row g-4 mb-4">
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Monthly Returns (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="monthlyReturnChart"></canvas></div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Rolling {{ hist_stats.rolling_vol_window }}-Day Annualized Volatility (%)</h3>
+        <div class="sv-chart-box-sm"><canvas id="volatilityChart"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Observations, Data Quality Audit & Latest LSTM Summary -->
+  <div class="row g-4">
+    <div class="col-lg-4">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3"><i class="bi bi-lightbulb text-cyan me-1"></i> Key Data-Driven Observations</h3>
+        <ul class="list-unstyled small text-muted-sv d-grid gap-2 mb-0">
+          {% for obs in performance.observations %}
+            <li><i class="bi bi-check2-circle text-cyan me-1"></i> {{ obs }}</li>
+          {% endfor %}
+        </ul>
       </div>
     </div>
 
-    <div class="col-lg-6">
+    <div class="col-lg-4">
       <div class="sv-card h-100">
-        <h3 class="h6 fw-semibold mb-3">Your Latest LSTM Analysis for {{ metadata.ticker_symbol }}</h3>
+        <h3 class="h6 fw-semibold mb-3"><i class="bi bi-shield-check text-emerald me-1"></i> Data Quality &amp; Cleaning Audit</h3>
+        {% set q = metadata.data_quality or {} %}
+        <table class="table sv-table small mb-2">
+          <tbody>
+            <tr><td class="text-muted-sv">Raw / Cleaned Rows</td><td class="text-end mono">{{ q.raw_rows or hist_stats.total_records }} / {{ q.cleaned_rows or hist_stats.total_records }}</td></tr>
+            <tr><td class="text-muted-sv">Duplicates Removed</td><td class="text-end mono">{{ q.duplicate_dates_removed or 0 }}</td></tr>
+            <tr><td class="text-muted-sv">Missing Close Dropped</td><td class="text-end mono">{{ q.missing_close_removed or 0 }}</td></tr>
+            <tr><td class="text-muted-sv">Non-Positive Dropped</td><td class="text-end mono">{{ q.non_positive_close_removed or 0 }}</td></tr>
+            <tr><td class="text-muted-sv">Price Min / Max</td><td class="text-end mono">{{ hist_stats.min_close | fmt_currency(metadata.currency_symbol) }} / {{ hist_stats.max_close | fmt_currency(metadata.currency_symbol) }}</td></tr>
+          </tbody>
+        </table>
+        <div class="text-faint" style="font-size:0.75rem;">
+          {% for note in (q.cleaning_notes or []) %}{{ note }} {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="sv-card h-100">
+        <h3 class="h6 fw-semibold mb-3">Latest LSTM Analysis ({{ metadata.ticker_symbol }})</h3>
         {% if latest_prediction %}
-          <table class="table sv-table mb-3">
+          <table class="table sv-table small mb-3">
             <tbody>
               <tr><td class="text-muted-sv">Model</td><td class="text-end mono">{{ latest_prediction.model_name }}</td></tr>
-              <tr><td class="text-muted-sv">Forecast Horizon</td><td class="text-end">{{ latest_prediction.forecast_horizon }} trading days</td></tr>
-              <tr><td class="text-muted-sv">Estimated Move</td><td class="text-end fw-semibold {% if latest_prediction.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">{{ latest_prediction.predicted_change_percent | fmt_pct }}</td></tr>
+              <tr><td class="text-muted-sv">Horizon</td><td class="text-end">{{ latest_prediction.forecast_horizon }}D</td></tr>
+              <tr><td class="text-muted-sv">Est. Move</td><td class="text-end fw-semibold {% if latest_prediction.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">{{ latest_prediction.predicted_change_percent | fmt_pct }}</td></tr>
               <tr><td class="text-muted-sv">MAE / RMSE</td><td class="text-end mono">{{ "%.2f"|format(latest_prediction.metrics.mae) }} / {{ "%.2f"|format(latest_prediction.metrics.rmse) }}</td></tr>
-              <tr><td class="text-muted-sv">MAPE / R²</td><td class="text-end mono">{{ "%.2f%%"|format(latest_prediction.metrics.mape) if latest_prediction.metrics.mape is not none else "N/A" }} / {{ "%.4f"|format(latest_prediction.metrics.r2_score) if latest_prediction.metrics.r2_score is not none else "N/A" }}</td></tr>
+              <tr><td class="text-muted-sv">R² / Dir. Acc</td><td class="text-end mono">{{ "%.4f"|format(latest_prediction.metrics.r2_score) if latest_prediction.metrics.r2_score is not none else "N/A" }} / {{ "%.1f%%"|format(latest_prediction.metrics.directional_accuracy) if latest_prediction.metrics.directional_accuracy is not none and latest_prediction.metrics.directional_accuracy is defined else "—" }}</td></tr>
             </tbody>
           </table>
           <div class="d-flex gap-2">
             <a href="{{ url_for('history.summary', prediction_id=latest_prediction._id) }}" class="btn btn-sv-outline btn-sm">Full Summary</a>
-            <a href="{{ url_for('history.download_pdf', prediction_id=latest_prediction._id) }}" class="btn btn-sv-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>Download PDF</a>
+            <a href="{{ url_for('history.download_pdf', prediction_id=latest_prediction._id) }}" class="btn btn-sv-primary btn-sm">Forecast PDF</a>
           </div>
         {% else %}
-          <div class="sv-empty py-4">
-            <p class="text-muted-sv small mb-3">You haven't trained an LSTM forecast on {{ metadata.ticker_symbol }} yet.</p>
+          <div class="sv-empty py-3">
+            <p class="text-muted-sv small mb-3">No saved LSTM evaluation for {{ metadata.ticker_symbol }} yet.</p>
             <a href="{{ url_for('predictions.predict_page', symbol=metadata.ticker_symbol, period=(period if period in ['6mo','1y','2y','5y'] else '2y')) }}" class="btn btn-sv-primary btn-sm">
               <i class="bi bi-cpu me-1"></i> Run LSTM Forecast
             </a>
@@ -172,53 +252,77 @@
 {% endblock %}
 
 {% block scripts %}
-{% if chart_payload and metadata %}
+{% if chart_payload and metadata and performance %}
 <script>
   document.addEventListener('DOMContentLoaded', () => {
-    const data = {{ chart_payload | tojson }};
+    const ohlc = {{ chart_payload | tojson }};
+    const perf = {{ performance.charts | tojson }};
     const cur = {{ metadata.currency_symbol | tojson }};
 
     new Chart(document.getElementById('priceHistoryChart'), {
       type: 'line',
       data: {
-        labels: data.dates,
+        labels: ohlc.dates,
         datasets: [
-          { label: 'Close', data: data.close, borderColor: '#22d3ee', backgroundColor: 'rgba(34,211,238,0.09)', fill: true, borderWidth: 2, pointRadius: 0, tension: 0.2 },
-          { label: 'High', data: data.high, borderColor: 'rgba(16,185,129,0.45)', borderDash: [4,4], borderWidth: 1, pointRadius: 0 },
-          { label: 'Low', data: data.low, borderColor: 'rgba(244,63,94,0.45)', borderDash: [4,4], borderWidth: 1, pointRadius: 0 },
+          { label: 'Close', data: ohlc.close, borderColor: '#22d3ee', backgroundColor: 'rgba(34,211,238,0.09)', fill: true, borderWidth: 2, pointRadius: 0, tension: 0.2 },
+          { label: 'High', data: ohlc.high, borderColor: 'rgba(16,185,129,0.45)', borderDash: [4,4], borderWidth: 1, pointRadius: 0 },
+          { label: 'Low', data: ohlc.low, borderColor: 'rgba(244,63,94,0.45)', borderDash: [4,4], borderWidth: 1, pointRadius: 0 },
         ],
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
-        plugins: {
-          legend: { labels: { color: '#e2e8f0' } },
-          tooltip: {
-            backgroundColor: '#0b1428',
-            callbacks: { label: (ctx) => `${ctx.dataset.label}: ${StockVision.fmtCurrency(ctx.raw, cur)}` },
-          },
-        },
-        scales: {
-          x: { ticks: { maxTicksLimit: 8 }, grid: { color: 'rgba(148,163,184,0.07)' } },
-          y: { ticks: { callback: (v) => StockVision.fmtCurrency(v, cur) }, grid: { color: 'rgba(148,163,184,0.1)' } },
-        },
+        plugins: { tooltip: { backgroundColor: '#0b1428', callbacks: { label: (ctx) => `${ctx.dataset.label}: ${StockVision.fmtCurrency(ctx.raw, cur)}` } } },
+        scales: { x: { ticks: { maxTicksLimit: 8 } }, y: { ticks: { callback: (v) => StockVision.fmtCurrency(v, cur) } } },
       },
     });
 
     new Chart(document.getElementById('volumeChart'), {
       type: 'bar',
-      data: {
-        labels: data.dates,
-        datasets: [{ label: 'Volume', data: data.volume, backgroundColor: 'rgba(59,130,246,0.55)', borderRadius: 2 }],
-      },
+      data: { labels: ohlc.dates, datasets: [{ label: 'Volume', data: ohlc.volume, backgroundColor: 'rgba(59,130,246,0.55)' }] },
       options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { maxTicksLimit: 5 } },
-          y: { ticks: { callback: (v) => v >= 1e6 ? `${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `${(v/1e3).toFixed(0)}K` : v } },
-        },
+        responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+        scales: { x: { ticks: { maxTicksLimit: 5 } }, y: { ticks: { callback: (v) => v >= 1e6 ? `${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `${(v/1e3).toFixed(0)}K` : v } } },
       },
+    });
+
+    new Chart(document.getElementById('cumReturnChart'), {
+      type: 'line',
+      data: { labels: perf.dates, datasets: [{ label: 'Cumulative Return %', data: perf.cumulative_returns, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)', fill: true, borderWidth: 2, pointRadius: 0, tension: 0.2 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 7 } }, y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('dailyReturnChart'), {
+      type: 'bar',
+      data: {
+        labels: perf.dates,
+        datasets: [{
+          label: 'Daily Return %',
+          data: perf.daily_returns,
+          backgroundColor: perf.daily_returns.map((v) => (v ?? 0) >= 0 ? 'rgba(16,185,129,0.75)' : 'rgba(244,63,94,0.75)'),
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { maxTicksLimit: 7 } }, y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('monthlyReturnChart'), {
+      type: 'bar',
+      data: {
+        labels: perf.monthly_labels,
+        datasets: [{
+          label: 'Monthly Return %',
+          data: perf.monthly_returns,
+          backgroundColor: perf.monthly_returns.map((v) => (v ?? 0) >= 0 ? 'rgba(34,211,238,0.8)' : 'rgba(244,63,94,0.8)'),
+          borderRadius: 4,
+        }],
+      },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { ticks: { callback: (v) => `${v}%` } } } },
+    });
+
+    new Chart(document.getElementById('volatilityChart'), {
+      type: 'line',
+      data: { labels: perf.dates, datasets: [{ label: 'Ann. Volatility %', data: perf.rolling_volatility, borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', fill: true, borderWidth: 2, pointRadius: 0, tension: 0.2 }] },
+      options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 7 } }, y: { ticks: { callback: (v) => `${v}%` } } } },
     });
   });
 </script>

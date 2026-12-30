@@ -49,10 +49,17 @@ class Config:
     RESET_TOKEN_MAX_AGE = int(os.getenv("RESET_TOKEN_MAX_AGE", "1800"))
     ALLOW_DEV_RESET_LINK = _parse_bool(os.getenv("ALLOW_DEV_RESET_LINK"), False)
 
-    # ML Model storage
+    # Saved Models Directory
     MODELS_DIR = Path(os.getenv("MODELS_DIR", str(BASE_DIR / "saved_models")))
     if not MODELS_DIR.is_absolute():
         MODELS_DIR = BASE_DIR / MODELS_DIR
+
+    # Profile Photo / Avatar Storage (Cloudinary for Vercel production, local dir for dev)
+    CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
+    CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY", "").strip()
+    CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "").strip()
+    AVATAR_UPLOAD_DIR = BASE_DIR / "static" / "uploads" / "avatars"
+    MAX_CONTENT_LENGTH = 5 * 1024 * 1024  # 5 MB hard request limit (avatar validator enforces 2 MB)
 
     # Pagination defaults
     DEFAULT_PAGE_SIZE = 10

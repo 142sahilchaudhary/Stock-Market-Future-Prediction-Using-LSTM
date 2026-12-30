@@ -6,7 +6,7 @@ from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 
 from database.collections import PredictionRepository, StockRepository, UserActivityRepository
-from services.analytics import compute_historical_stats
+from services.analytics import compute_historical_stats, compute_performance_analysis
 from services.stock_data import (
     PERIOD_OPTIONS,
     POPULAR_TICKERS,
@@ -24,16 +24,25 @@ stocks_bp = Blueprint("stocks", __name__)
 def analysis():
     symbol = (request.args.get("symbol") or "AAPL").strip().upper()
     period = (request.args.get("period") or "1y").strip().lower()
+    start_date = (request.args.get("start_date") or "").strip()
+    end_date = (request.args.get("end_date") or "").strip()
 
     metadata = None
     hist_stats = None
+    performance = None
     chart_payload = None
     latest_prediction = None
     error_message = None
 
     try:
-        df, metadata = fetch_stock_history(symbol, period)
-        hist_stats = compute_historical_stats(df)
+        df, metadata = fetch_stock_history(
+            symbol,
+            period,
+            start_date=start_date or None,
+            end_date=end_date or None,
+        )
+        performance = compute_performance_analysis(df)
+        hist_stats = performance["metrics"]
         chart_payload = dataframe_to_chart_payload(df)
 
         # Save deduplicated stock catalog entry in MongoDB
@@ -69,10 +78,13 @@ def analysis():
         "stock_analysis.html",
         symbol=symbol,
         period=period,
+        start_date=start_date,
+        end_date=end_date,
         period_options=PERIOD_OPTIONS,
         popular_tickers=POPULAR_TICKERS,
         metadata=metadata,
         hist_stats=hist_stats,
+        performance=performance,
         chart_payload=chart_payload,
         latest_prediction=latest_prediction,
         error_message=error_message,
