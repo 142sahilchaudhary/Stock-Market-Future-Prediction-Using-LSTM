@@ -1,0 +1,19 @@
+{% extends "public_base.html" %}
+{% block title %}{{ title or "Page Not Found" }} — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="sv-auth-wrap">
+  <div class="sv-glass-card p-5 text-center" style="max-width:520px;">
+    <div class="sv-gradient-text fw-bold" style="font-size:4.2rem;line-height:1;">404</div>
+    <h1 class="h4 fw-bold mt-2 mb-2">{{ title or "Page Not Found" }}</h1>
+    <p class="text-muted-sv small mb-4">
+      {{ message or "The page or record you requested could not be found or you do not have access to it." }}
+    </p>
+    <div class="d-flex justify-content-center gap-2">
+      <a href="{{ url_for('dashboard.index') if current_user.is_authenticated else url_for('main.index') }}" class="btn btn-sv-primary">
+        <i class="bi bi-house me-1"></i> Return Home
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,239 @@
+{% extends "public_base.html" %}
+{% block title %}{{ app_name }} — Predict the Future of Stock Markets with AI{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<section class="sv-hero">
+  <div class="container">
+    <div class="row align-items-center gy-5">
+      <div class="col-lg-6">
+        <div class="sv-hero-badge">
+          <i class="bi bi-stars"></i> Powered by PyTorch LSTM &amp; Real Market Data
+        </div>
+        <h1 class="sv-hero-title">
+          Predict the Future of Stock Markets with <span class="sv-gradient-text">AI</span>
+        </h1>
+        <p class="sv-hero-subtitle mb-4">
+          Analyze historical market trends and explore future stock price forecasts using LSTM Deep Learning. Built for transparency with chronological evaluation, real OHLCV data, MongoDB persistence, and downloadable PDF reports.
+        </p>
+        <div class="d-flex flex-wrap gap-3">
+          {% if current_user.is_authenticated %}
+            <a href="{{ url_for('predictions.predict_page') }}" class="btn btn-sv-primary btn-lg">
+              <i class="bi bi-cpu me-2"></i> Launch LSTM Forecaster
+            </a>
+            <a href="{{ url_for('dashboard.index') }}" class="btn btn-sv-outline btn-lg">
+              <i class="bi bi-grid-1x2 me-2"></i> Open Dashboard
+            </a>
+          {% else %}
+            <a href="{{ url_for('auth.register') }}" class="btn btn-sv-primary btn-lg">
+              <i class="bi bi-rocket-takeoff me-2"></i> Get Started Free
+            </a>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-sv-outline btn-lg">
+              <i class="bi bi-box-arrow-in-right me-2"></i> Sign In
+            </a>
+          {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-4 mt-4 pt-2 text-muted-sv small">
+          <span><i class="bi bi-check-circle-fill text-cyan me-1"></i> NSE, BSE &amp; US Markets</span>
+          <span><i class="bi bi-check-circle-fill text-cyan me-1"></i> Leak-Free Evaluation</span>
+          <span><i class="bi bi-check-circle-fill text-cyan me-1"></i> MongoDB Only</span>
+        </div>
+      </div>
+
+      <!-- Dashboard Preview Visual -->
+      <div class="col-lg-6">
+        <div class="sv-glass-card p-3 p-md-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+              <span class="sv-badge sv-badge-cyan mb-1">Preview</span>
+              <h5 class="h6 mb-0 fw-semibold">Interactive LSTM Forecast Architecture</h5>
+            </div>
+            <span class="text-faint small mono">Illustrative Curve</span>
+          </div>
+          <div class="sv-chart-box-sm">
+            <canvas id="heroPreviewChart"></canvas>
+          </div>
+          <div class="row g-2 mt-3">
+            <div class="col-4">
+              <div class="p-2 rounded" style="background:rgba(6,12,26,0.7);border:1px solid var(--border-subtle);">
+                <div class="text-faint" style="font-size:0.7rem;">METRICS</div>
+                <div class="fw-semibold small text-cyan">MAE &bull; RMSE &bull; R²</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded" style="background:rgba(6,12,26,0.7);border:1px solid var(--border-subtle);">
+                <div class="text-faint" style="font-size:0.7rem;">HORIZONS</div>
+                <div class="fw-semibold small">1D / 7D / 15D / 30D</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="p-2 rounded" style="background:rgba(6,12,26,0.7);border:1px solid var(--border-subtle);">
+                <div class="text-faint" style="font-size:0.7rem;">EXPORT</div>
+                <div class="fw-semibold small text-emerald">PDF Report</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Supported Markets Ticker Strip -->
+<section class="py-3 border-top border-bottom border-secondary border-opacity-10" style="background:rgba(7,16,36,0.55);">
+  <div class="container">
+    <div class="d-flex flex-wrap align-items-center justify-content-center gap-2 gap-md-3">
+      <span class="text-faint small me-2">Supported Tickers:</span>
+      {% for item in popular_tickers %}
+        <span class="sv-chip mono">{{ item.symbol }}</span>
+      {% endfor %}
+      <span class="sv-chip mono">^NSEI</span>
+      <span class="sv-chip mono">^GSPC</span>
+    </div>
+  </div>
+</section>
+
+<!-- Features Section -->
+<section class="sv-section" id="features">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="sv-badge sv-badge-cyan mb-2">Platform Capabilities</span>
+      <h2 class="sv-section-title">Built Like a Production Quantitative Workspace</h2>
+      <p class="text-muted-sv mx-auto mt-2" style="max-width:620px;">
+        From secure multi-user MongoDB storage to genuine PyTorch LSTM sequence modeling and downloadable analytics reports.
+      </p>
+    </div>
+    <div class="row g-4">
+      {% set features = [
+        ("bi-cpu", "Genuine PyTorch LSTM", "Multi-layer Long Short-Term Memory neural network with configurable epochs, hidden units, dropout, batch size, and learning rate."),
+        ("bi-shield-check", "Zero Data Leakage", "Strict chronological train/test splits with MinMaxScaler fit exclusively on training data — never randomly shuffled."),
+        ("bi-database-fill-lock", "MongoDB Exclusive", "User-isolated collections with unique indexes, JSON Schema validation, UTC timestamps, and Atlas compatibility."),
+        ("bi-graph-up", "Real Market Data", "Live historical OHLCV fetching via yfinance supporting NSE, BSE, NASDAQ, NYSE, and major global market indices."),
+        ("bi-file-earmark-pdf", "PDF Analytics Reports", "One-click ReportLab PDF exports containing executive KPIs, embedded high-DPI charts, metrics, forecast tables, and disclaimers."),
+        ("bi-lock", "Hardened Authentication", "Werkzeug password hashing, CSRF protection, secure session cookies, sliding-window login rate limiting, and reset tokens.")
+      ] %}
+      {% for icon, title, desc in features %}
+      <div class="col-md-6 col-lg-4">
+        <div class="sv-card sv-card-hover h-100">
+          <div class="sv-kpi-icon mb-3"><i class="bi {{ icon }}"></i></div>
+          <h3 class="h6 fw-semibold mb-2">{{ title }}</h3>
+          <p class="text-muted-sv small mb-0">{{ desc }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- How It Works -->
+<section class="sv-section border-top border-secondary border-opacity-10" id="how-it-works">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="sv-badge sv-badge-cyan mb-2">Workflow</span>
+      <h2 class="sv-section-title">How {{ app_name }} Works</h2>
+    </div>
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-3">
+        <div class="sv-card h-100">
+          <div class="sv-step-num">01</div>
+          <h4 class="h6 fw-semibold">Search Any Ticker</h4>
+          <p class="text-muted-sv small mb-0">Select from Indian stocks (.NS), US equities, or market indices across 1 month to 5 years of history.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="sv-card h-100">
+          <div class="sv-step-num">02</div>
+          <h4 class="h6 fw-semibold">Preprocess Sequences</h4>
+          <p class="text-muted-sv small mb-0">Clean missing values, split chronologically (80/20), scale on train-only data, and build 60-day sliding windows.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="sv-card h-100">
+          <div class="sv-step-num">03</div>
+          <h4 class="h6 fw-semibold">Train &amp; Evaluate LSTM</h4>
+          <p class="text-muted-sv small mb-0">Train PyTorch LSTM with validation loss tracking and compute MAE, RMSE, MAPE, and R² on unseen test data.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="sv-card h-100">
+          <div class="sv-step-num">04</div>
+          <h4 class="h6 fw-semibold">Forecast &amp; Export</h4>
+          <p class="text-muted-sv small mb-0">Generate recursive 1–30 trading day projections, save results to MongoDB, and download a formatted PDF report.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LSTM Technology Explanation -->
+<section class="sv-section border-top border-secondary border-opacity-10" id="lstm-tech">
+  <div class="container">
+    <div class="row align-items-center gy-4">
+      <div class="col-lg-6">
+        <span class="sv-badge sv-badge-cyan mb-2">Deep Learning Core</span>
+        <h2 class="sv-section-title mb-3">Why LSTM for Time-Series Forecasting?</h2>
+        <p class="text-muted-sv">
+          Long Short-Term Memory (LSTM) networks are specialized recurrent neural architectures engineered to capture long-range temporal dependencies across sequential data using forget, input, and output memory gates.
+        </p>
+        <ul class="list-unstyled text-muted-sv small d-grid gap-2 mt-3">
+          <li><i class="bi bi-arrow-right-circle text-cyan me-2"></i><strong>Input Layer:</strong> Rolling 60-day historical closing price sequences (or optional Close + SMA-5 + SMA-20 features).</li>
+          <li><i class="bi bi-arrow-right-circle text-cyan me-2"></i><strong>Stacked LSTM Layers:</strong> Learn nonlinear momentum and regime patterns across trading windows.</li>
+          <li><i class="bi bi-arrow-right-circle text-cyan me-2"></i><strong>Dropout Regularization:</strong> Reduces overfitting on noisy historical equity prices.</li>
+          <li><i class="bi bi-arrow-right-circle text-cyan me-2"></i><strong>Dense Output &amp; Recursion:</strong> Predicts next-step returns and feeds estimates recursively for multi-day horizons.</li>
+        </ul>
+      </div>
+      <div class="col-lg-6">
+        <div class="sv-card p-4">
+          <div class="d-flex flex-column gap-3 text-center">
+            <div class="p-3 rounded" style="background:rgba(34,211,238,0.08);border:1px solid var(--border-accent);">
+              <div class="mono small text-cyan">Historical Sequence Window (60 × Features)</div>
+            </div>
+            <i class="bi bi-arrow-down text-cyan fs-5"></i>
+            <div class="p-3 rounded" style="background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.35);">
+              <div class="fw-semibold small">Stacked PyTorch LSTM Layers + Dropout</div>
+              <div class="text-faint" style="font-size:0.75rem;">Adam Optimizer &bull; MSE Loss &bull; Gradient Clipping</div>
+            </div>
+            <i class="bi bi-arrow-down text-cyan fs-5"></i>
+            <div class="p-3 rounded" style="background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.35);">
+              <div class="fw-semibold small text-emerald">Fully Connected Layer &rarr; Inverse MinMaxScaler</div>
+              <div class="text-faint" style="font-size:0.75rem;">Holdout Metrics (MAE, RMSE, MAPE, R²) + Future Forecast</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="sv-section">
+  <div class="container">
+    <div class="sv-glass-card p-4 p-md-5 text-center">
+      <h2 class="sv-section-title mb-2">Start Exploring Market Forecasts Today</h2>
+      <p class="text-muted-sv mb-4">Create your free {{ app_name }} account to run custom PyTorch LSTM models and archive every forecast securely in MongoDB.</p>
+      <div class="d-flex justify-content-center gap-3 flex-wrap">
+        <a href="{{ url_for('auth.register') }}" class="btn btn-sv-primary btn-lg">Create Free Account</a>
+        <a href="{{ url_for('auth.login') }}" class="btn btn-sv-outline btn-lg">Sign In</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    // Purely illustrative architecture preview curve (explicitly labeled "Illustrative Curve")
+    const labels = ['T-12', 'T-10', 'T-8', 'T-6', 'T-4', 'T-2', 'Now', 'F+1', 'F+3', 'F+5', 'F+7'];
+    StockVision.buildForecastChart('heroPreviewChart', {
+      currency_symbol: '$',
+      historical_dates: labels.slice(0, 7),
+      historical_close: [182, 185, 183, 188, 191, 189, 194],
+      test_dates: labels.slice(3, 7),
+      test_predicted: [187.4, 190.2, 190.0, 193.6],
+      forecast_dates: labels.slice(7),
+      forecast_prices: [195.2, 196.8, 197.9, 199.1],
+    });
+  });
+</script>
+{% endblock %}

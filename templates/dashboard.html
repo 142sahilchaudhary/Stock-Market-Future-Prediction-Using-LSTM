@@ -1,0 +1,271 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — {{ app_name }}{% endblock %}
+{% block page_title %}Analytics Dashboard{% endblock %}
+{% block page_subtitle %}Live user-specific metrics and forecasts stored in MongoDB{% endblock %}
+
+{% block content %}
+<!-- KPI Cards (100% live from MongoDB) -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="sv-card sv-kpi h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="sv-kpi-label">Total Predictions</div>
+          <div class="sv-kpi-value">{{ stats.total_predictions }}</div>
+          <div class="text-faint small mt-1">Saved in MongoDB</div>
+        </div>
+        <div class="sv-kpi-icon"><i class="bi bi-cpu"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="sv-card sv-kpi h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="sv-kpi-label">Stocks Analyzed</div>
+          <div class="sv-kpi-value">{{ stats.total_stocks_analyzed }}</div>
+          <div class="text-faint small mt-1">Unique tickers</div>
+        </div>
+        <div class="sv-kpi-icon"><i class="bi bi-buildings"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="sv-card sv-kpi h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="sv-kpi-label">Average Model MAE</div>
+          <div class="sv-kpi-value">{% if stats.avg_mae is not none %}{{ "%.2f"|format(stats.avg_mae) }}{% else %}—{% endif %}</div>
+          <div class="text-faint small mt-1">Holdout error mean</div>
+        </div>
+        <div class="sv-kpi-icon"><i class="bi bi-bullseye"></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-sm-6 col-xl-3">
+    <div class="sv-card sv-kpi h-100">
+      <div class="d-flex justify-content-between align-items-start">
+        <div class="min-w-0">
+          <div class="sv-kpi-label">Recent Prediction</div>
+          {% if stats.recent_prediction %}
+            <div class="sv-kpi-value mono">{{ stats.recent_prediction.ticker_symbol }}</div>
+            <div class="small mt-1 {% if stats.recent_prediction.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+              {{ stats.recent_prediction.predicted_change_percent | fmt_pct }} ({{ stats.recent_prediction.forecast_horizon }}D)
+            </div>
+          {% else %}
+            <div class="sv-kpi-value">—</div>
+            <div class="text-faint small mt-1">Run your first forecast</div>
+          {% endif %}
+        </div>
+        <div class="sv-kpi-icon"><i class="bi bi-activity"></i></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Stock Search Bar -->
+<div class="sv-card mb-4">
+  <form method="GET" action="{{ url_for('stocks.analysis') }}" class="row g-2 align-items-center">
+    <div class="col-md-7">
+      <div class="input-group">
+        <span class="input-group-text bg-transparent border-secondary border-opacity-25 text-cyan">
+          <i class="bi bi-search"></i>
+        </span>
+        <input type="text" name="symbol" class="form-control" placeholder="Search stock ticker (e.g. AAPL, RELIANCE.NS, TCS.NS, TSLA, ^NSEI)" required>
+      </div>
+    </div>
+    <div class="col-md-2">
+      <select name="period" class="form-select">
+        <option value="6mo">6 Months</option>
+        <option value="1y" selected>1 Year</option>
+        <option value="2y">2 Years</option>
+        <option value="5y">5 Years</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-grid">
+      <button type="submit" class="btn btn-sv-primary">
+        <i class="bi bi-graph-up-arrow me-1"></i> Analyze Stock
+      </button>
+    </div>
+  </form>
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <span class="text-faint small align-self-center me-1">Quick picks:</span>
+    {% for item in popular_tickers[:10] %}
+      <a href="{{ url_for('stocks.analysis', symbol=item.symbol, period='1y') }}" class="sv-chip mono">{{ item.symbol }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Latest Forecast Chart -->
+  <div class="col-lg-8">
+    <div class="sv-card h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div>
+          <h2 class="h6 fw-semibold mb-0">
+            {% if recent_chart %}
+              Latest Forecast: <span class="mono text-cyan">{{ recent_chart.ticker }}</span>
+            {% else %}
+              Forecast Chart Overview
+            {% endif %}
+          </h2>
+          <div class="text-faint small">Historical close, holdout LSTM predictions, and recursive future forecast</div>
+        </div>
+        {% if stats.recent_prediction %}
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('history.summary', prediction_id=stats.recent_prediction._id) }}" class="btn btn-sv-outline btn-sm">Summary</a>
+            <a href="{{ url_for('history.download_pdf', prediction_id=stats.recent_prediction._id) }}" class="btn btn-sv-primary btn-sm"><i class="bi bi-file-earmark-pdf me-1"></i>PDF</a>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if recent_chart %}
+        <div class="sv-chart-box">
+          <canvas id="dashboardForecastChart"></canvas>
+        </div>
+      {% else %}
+        <div class="sv-empty">
+          <div class="sv-empty-icon"><i class="bi bi-graph-up"></i></div>
+          <h3 class="h6 fw-semibold">No Predictions Yet</h3>
+          <p class="text-muted-sv small mb-3">Run your first PyTorch LSTM model on real market data to visualize historical vs. forecasted trajectories here.</p>
+          <a href="{{ url_for('predictions.predict_page') }}" class="btn btn-sv-primary btn-sm">
+            <i class="bi bi-cpu me-1"></i> Run First LSTM Prediction
+          </a>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Recent Activity -->
+  <div class="col-lg-4">
+    <div class="sv-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-semibold mb-0">Recent Activity</h2>
+        <a href="{{ url_for('profile.index') }}" class="small">View all</a>
+      </div>
+      {% if recent_activity %}
+        <div class="d-flex flex-column gap-3">
+          {% for act in recent_activity %}
+            <div class="d-flex gap-2 pb-2 border-bottom border-secondary border-opacity-10">
+              <div class="text-cyan mt-1"><i class="bi bi-dot fs-4 lh-1"></i></div>
+              <div class="min-w-0">
+                <div class="small fw-medium">{{ act.description }}</div>
+                <div class="text-faint" style="font-size:0.72rem;">
+                  <span class="mono">{{ act.activity_type }}</span> &bull; {{ act.timestamp | fmt_dt("%Y-%m-%d %H:%M UTC") }}
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="sv-empty py-4">
+          <p class="text-faint small mb-0">Your account actions will appear here.</p>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Recent Predictions & Model Performance -->
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="sv-card h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-semibold mb-0">Recent Prediction History</h2>
+        <a href="{{ url_for('history.list_history') }}" class="small">Manage history</a>
+      </div>
+      {% if stats.recent_predictions %}
+        <div class="table-responsive">
+          <table class="table sv-table table-hover">
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>Ref Price</th>
+                <th>Horizon</th>
+                <th>Est. Change</th>
+                <th>Date</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in stats.recent_predictions %}
+                <tr>
+                  <td class="fw-semibold mono text-cyan">{{ p.ticker_symbol }}</td>
+                  <td>{{ p.current_price | fmt_currency(p.currency_symbol or '$') }}</td>
+                  <td><span class="sv-badge sv-badge-cyan">{{ p.forecast_horizon }}D</span></td>
+                  <td>
+                    <span class="{% if p.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %} fw-semibold">
+                      {{ p.predicted_change_percent | fmt_pct }}
+                    </span>
+                  </td>
+                  <td class="text-faint small">{{ p.created_at | fmt_dt("%Y-%m-%d") }}</td>
+                  <td class="text-end">
+                    <a href="{{ url_for('history.summary', prediction_id=p._id) }}" class="btn btn-sv-outline btn-sm py-0 px-2">View</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-faint small mb-0 py-3">No saved predictions found in your account yet.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sv-card h-100">
+      <h2 class="h6 fw-semibold mb-3">Model Performance Log</h2>
+      {% if recent_training %}
+        <div class="table-responsive">
+          <table class="table sv-table">
+            <thead>
+              <tr>
+                <th>Ticker</th>
+                <th>MAE</th>
+                <th>RMSE</th>
+                <th>R²</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for t in recent_training %}
+                <tr>
+                  <td>
+                    <div class="mono fw-semibold small">{{ t.ticker_symbol }}</div>
+                    <div class="text-faint" style="font-size:0.7rem;">{{ t.model_name }} &bull; {{ t.epochs }} ep</div>
+                  </td>
+                  <td class="small">{{ "%.2f"|format(t.mae) if t.mae is not none else "—" }}</td>
+                  <td class="small">{{ "%.2f"|format(t.rmse) if t.rmse is not none else "—" }}</td>
+                  <td class="small {% if t.r2_score is not none and t.r2_score >= 0.7 %}text-emerald{% elif t.r2_score is not none and t.r2_score >= 0.4 %}text-amber{% else %}text-muted-sv{% endif %}">
+                    {{ "%.3f"|format(t.r2_score) if t.r2_score is not none else "—" }}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="text-faint small mb-0 py-3">Train an LSTM model to review MAE, RMSE, and R² scores here.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="sv-disclaimer mt-4">
+  <i class="bi bi-exclamation-triangle me-2"></i>
+  <strong>Notice:</strong> Forecasts generated by {{ app_name }} are statistical estimates from historical market data. They are not guaranteed returns or financial advice.
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if recent_chart %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    StockVision.buildForecastChart('dashboardForecastChart', {{ recent_chart | tojson }});
+  });
+</script>
+{% endif %}
+{% endblock %}

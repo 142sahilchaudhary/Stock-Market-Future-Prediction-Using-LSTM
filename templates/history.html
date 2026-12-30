@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Prediction History — {{ app_name }}{% endblock %}
+{% block page_title %}Prediction History{% endblock %}
+{% block page_subtitle %}Search, filter, compare, export PDF reports, or manage your saved MongoDB forecasts{% endblock %}
+
+{% block content %}
+<!-- Search & Date Filter Bar -->
+<div class="sv-card mb-4">
+  <form method="GET" action="{{ url_for('history.list_history') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label">Search by Ticker</label>
+      <input type="text" name="ticker" value="{{ filters.ticker }}" class="form-control mono" placeholder="e.g. AAPL, RELIANCE.NS">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">From Date</label>
+      <input type="date" name="date_from" value="{{ filters.date_from }}" class="form-control">
+    </div>
+    <div class="col-md-3">
+      <label class="form-label">To Date</label>
+      <input type="date" name="date_to" value="{{ filters.date_to }}" class="form-control">
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-sv-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+      <a href="{{ url_for('history.list_history') }}" class="btn btn-sv-outline" title="Clear filters"><i class="bi bi-x-lg"></i></a>
+    </div>
+  </form>
+</div>
+
+<div class="sv-card">
+  {% if predictions %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div class="small text-muted-sv">
+        Showing <strong class="text-light">{{ predictions | length }}</strong> of <strong class="text-light">{{ pagination.total }}</strong> saved prediction(s)
+      </div>
+      <button type="button" id="compareSelectedBtn" class="btn btn-sv-outline btn-sm" disabled>
+        <i class="bi bi-layout-split me-1"></i> Compare Selected (<span id="compareCount">0</span>)
+      </button>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table sv-table table-hover">
+        <thead>
+          <tr>
+            <th style="width:36px;"><span class="visually-hidden">Select</span></th>
+            <th>Ticker</th>
+            <th>Model</th>
+            <th>Ref Price</th>
+            <th>Projected End</th>
+            <th>Change</th>
+            <th>Horizon</th>
+            <th>MAE / R²</th>
+            <th>Created (UTC)</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in predictions %}
+            {% set cur = p.currency_symbol or '$' %}
+            {% set end_price = p.predicted_prices[-1] if p.predicted_prices else p.current_price %}
+            <tr>
+              <td>
+                <input type="checkbox" class="form-check-input compare-checkbox" value="{{ p._id }}" aria-label="Select {{ p.ticker_symbol }}">
+              </td>
+              <td>
+                <div class="fw-semibold mono text-cyan">{{ p.ticker_symbol }}</div>
+                <div class="text-faint" style="font-size:0.72rem;">{{ (p.company_name or '')[:26] }}</div>
+              </td>
+              <td class="small mono">{{ p.model_name }}</td>
+              <td class="mono small">{{ p.current_price | fmt_currency(cur) }}</td>
+              <td class="mono small fw-semibold">{{ end_price | fmt_currency(cur) }}</td>
+              <td>
+                <span class="{% if p.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %} fw-semibold small mono">
+                  {{ p.predicted_change_percent | fmt_pct }}
+                </span>
+              </td>
+              <td><span class="sv-badge sv-badge-cyan">{{ p.forecast_horizon }}D</span></td>
+              <td class="small mono">
+                {% if p.metrics %}
+                  {{ "%.2f"|format(p.metrics.mae) if p.metrics.mae is not none else "—" }} /
+                  {{ "%.3f"|format(p.metrics.r2_score) if p.metrics.r2_score is not none else "—" }}
+                {% else %}—{% endif %}
+              </td>
+              <td class="text-faint small">{{ p.created_at | fmt_dt("%Y-%m-%d %H:%M") }}</td>
+              <td class="text-end text-nowrap">
+                <a href="{{ url_for('history.summary', prediction_id=p._id) }}" class="btn btn-sv-outline btn-sm py-0 px-2" title="View summary"><i class="bi bi-eye"></i></a>
+                <a href="{{ url_for('history.download_pdf', prediction_id=p._id) }}" class="btn btn-sv-outline btn-sm py-0 px-2" title="Download PDF"><i class="bi bi-file-earmark-pdf text-cyan"></i></a>
+                <form method="POST" action="{{ url_for('history.delete', prediction_id=p._id) }}" class="d-inline" onsubmit="return confirm('Delete this prediction permanently?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="btn btn-sv-danger btn-sm py-0 px-2" title="Delete"><i class="bi bi-trash"></i></button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if pagination.pages > 1 %}
+      <nav class="mt-4" aria-label="Prediction history pagination">
+        <ul class="pagination pagination-sm justify-content-center mb-0">
+          <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('history.list_history', page=pagination.page - 1, ticker=filters.ticker, date_from=filters.date_from, date_to=filters.date_to) }}">Previous</a>
+          </li>
+          {% for pnum in range(1, pagination.pages + 1) %}
+            <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
+              <a class="page-link" href="{{ url_for('history.list_history', page=pnum, ticker=filters.ticker, date_from=filters.date_from, date_to=filters.date_to) }}">{{ pnum }}</a>
+            </li>
+          {% endfor %}
+          <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('history.list_history', page=pagination.page + 1, ticker=filters.ticker, date_from=filters.date_from, date_to=filters.date_to) }}">Next</a>
+          </li>
+        </ul>
+      </nav>
+    {% endif %}
+  {% else %}
+    <div class="sv-empty">
+      <div class="sv-empty-icon"><i class="bi bi-clock-history"></i></div>
+      <h2 class="h6 fw-semibold">No Prediction Records Found</h2>
+      <p class="text-muted-sv small mb-3">
+        {% if filters.ticker or filters.date_from or filters.date_to %}
+          Try clearing your search filters or run a new LSTM prediction.
+        {% else %}
+          Run your first PyTorch LSTM model to start building your personal forecast archive in MongoDB.
+        {% endif %}
+      </p>
+      <a href="{{ url_for('predictions.predict_page') }}" class="btn btn-sv-primary btn-sm">
+        <i class="bi bi-cpu me-1"></i> Run LSTM Forecast
+      </a>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const checkboxes = document.querySelectorAll('.compare-checkbox');
+    const compareBtn = document.getElementById('compareSelectedBtn');
+    const countSpan = document.getElementById('compareCount');
+    if (!compareBtn) return;
+
+    function updateCompare() {
+      const checked = Array.from(checkboxes).filter((c) => c.checked);
+      countSpan.textContent = checked.length;
+      compareBtn.disabled = checked.length < 2 || checked.length > 4;
+    }
+
+    checkboxes.forEach((cb) => cb.addEventListener('change', updateCompare));
+    compareBtn.addEventListener('click', () => {
+      const ids = Array.from(checkboxes).filter((c) => c.checked).map((c) => c.value);
+      if (ids.length >= 2) {
+        window.location.href = `{{ url_for('history.compare') }}?ids=${ids.join(',')}`;
+      }
+    });
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "public_base.html" %}
+{% block title %}Server Error — {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="sv-auth-wrap">
+  <div class="sv-glass-card p-5 text-center" style="max-width:520px;">
+    <div class="text-rose fw-bold" style="font-size:4.2rem;line-height:1;">500</div>
+    <h1 class="h4 fw-bold mt-2 mb-2">Internal Server Error</h1>
+    <p class="text-muted-sv small mb-4">
+      Something went wrong on our side. No fake data has been shown. Please try again in a moment.
+    </p>
+    <a href="{{ url_for('dashboard.index') if current_user.is_authenticated else url_for('main.index') }}" class="btn btn-sv-primary">
+      <i class="bi bi-arrow-repeat me-1"></i> Return Home
+    </a>
+  </div>
+</div>
+{% endblock %}

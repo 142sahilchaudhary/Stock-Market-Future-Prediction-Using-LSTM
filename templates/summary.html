@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+{% set cur = prediction.currency_symbol or '$' %}
+{% set final_price = prediction.predicted_prices[-1] if prediction.predicted_prices else prediction.current_price %}
+{% set metrics = training or prediction.metrics or {} %}
+{% set hist_stats = prediction.historical_stats or {} %}
+{% set summary = prediction.summary or {} %}
+
+{% block title %}{{ prediction.ticker_symbol }} Summary Report — {{ app_name }}{% endblock %}
+{% block page_title %}Analysis Summary — {{ prediction.ticker_symbol }}{% endblock %}
+{% block page_subtitle %}Complete data-driven breakdown, LSTM evaluation metrics, and downloadable PDF report{% endblock %}
+
+{% block content %}
+<!-- Header Action Bar -->
+<div class="sv-card mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <span class="sv-badge sv-badge-cyan mono">{{ prediction.ticker_symbol }}</span>
+        <span class="sv-badge {% if prediction.predicted_change_percent >= 0 %}sv-badge-emerald{% else %}sv-badge-rose{% endif %}">
+          {{ prediction.predicted_change_percent | fmt_pct }} ({{ prediction.forecast_horizon }}D Estimate)
+        </span>
+        <span class="text-faint small">{{ prediction.model_name }}</span>
+      </div>
+      <h2 class="h4 fw-bold mb-1">{{ prediction.company_name or prediction.ticker_symbol }}</h2>
+      <div class="text-faint small">
+        Generated: {{ prediction.created_at | fmt_dt("%Y-%m-%d %H:%M UTC") }} &bull;
+        Latest market close date: {{ prediction.latest_data_date or "—" }}
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{{ url_for('history.list_history') }}" class="btn btn-sv-outline btn-sm"><i class="bi bi-arrow-left me-1"></i>History</a>
+      <a href="{{ url_for('history.download_pdf', prediction_id=prediction._id) }}" class="btn btn-sv-primary btn-sm">
+        <i class="bi bi-file-earmark-pdf me-1"></i> Download PDF Report
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Key Figures -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="sv-card sv-kpi">
+      <div class="sv-kpi-label">Reference Close</div>
+      <div class="sv-kpi-value h4 mb-0 mono">{{ prediction.current_price | fmt_currency(cur) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="sv-card sv-kpi">
+      <div class="sv-kpi-label">Projected ({{ prediction.forecast_horizon }}D)</div>
+      <div class="sv-kpi-value h4 mb-0 mono text-cyan">{{ final_price | fmt_currency(cur) }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="sv-card sv-kpi">
+      <div class="sv-kpi-label">MAE / RMSE</div>
+      <div class="small fw-bold mono mt-2">{{ "%.2f"|format(metrics.mae) if metrics.mae is not none else "—" }} / {{ "%.2f"|format(metrics.rmse) if metrics.rmse is not none else "—" }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="sv-card sv-kpi">
+      <div class="sv-kpi-label">MAPE / R² Score</div>
+      <div class="small fw-bold mono mt-2">
+        {{ "%.2f%%"|format(metrics.mape) if metrics.mape is not none else "N/A" }} /
+        {{ "%.4f"|format(metrics.r2_score) if metrics.r2_score is not none else "N/A" }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Forecast Visualization -->
+<div class="sv-card mb-4">
+  <h3 class="h6 fw-semibold mb-3">Historical Price vs. LSTM Test Fit vs. Future Forecast</h3>
+  <div class="sv-chart-box"><canvas id="summaryForecastChart"></canvas></div>
+</div>
+
+<!-- Structured 7-Section Summary -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="sv-card h-100">
+      <h3 class="h6 fw-semibold mb-3"><i class="bi bi-journal-richtext me-1 text-cyan"></i> Detailed Data Summary</h3>
+      <div class="d-grid gap-3 small">
+        <div>
+          <div class="fw-semibold text-cyan mb-1">1. Stock Overview</div>
+          <p class="text-muted-sv mb-0">{{ summary.stock_overview or "—" }}</p>
+        </div>
+        <div>
+          <div class="fw-semibold text-cyan mb-1">2. Historical Market Analysis</div>
+          <p class="text-muted-sv mb-0">{{ summary.historical_analysis or "—" }}</p>
+        </div>
+        <div>
+          <div class="fw-semibold text-cyan mb-1">3. Data Statistics</div>
+          <p class="text-muted-sv mb-0">{{ summary.data_statistics or "—" }}</p>
+        </div>
+        <div>
+          <div class="fw-semibold text-cyan mb-1">4. LSTM Model Performance</div>
+          <p class="text-muted-sv mb-0">{{ summary.model_performance or "—" }}</p>
+        </div>
+        <div>
+          <div class="fw-semibold text-cyan mb-1">5. Future Prediction Summary</div>
+          <p class="text-muted-sv mb-0">{{ summary.future_prediction_summary or "—" }}</p>
+        </div>
+        <div>
+          <div class="fw-semibold text-cyan mb-1">6. Percentage Change Analysis</div>
+          {% set pca = summary.percentage_change_analysis or {} %}
+          <div class="d-flex flex-wrap gap-3 text-muted-sv">
+            <span>Direction: <strong class="text-light">{{ pca.direction or "—" }}</strong></span>
+            <span>Abs. Change: <strong class="mono text-light">{{ pca.absolute_change | fmt_currency(cur) if pca.absolute_change is defined else "—" }}</strong></span>
+            <span>Range: <strong class="mono text-light">{{ pca.predicted_low | fmt_currency(cur) if pca.predicted_low is defined else "—" }} – {{ pca.predicted_high | fmt_currency(cur) if pca.predicted_high is defined else "—" }}</strong></span>
+          </div>
+        </div>
+        <div class="p-3 rounded" style="background:rgba(34,211,238,0.06);border:1px solid var(--border-accent);">
+          <div class="fw-semibold text-light mb-1">7. Final Analysis</div>
+          <p class="text-muted-sv mb-0">{{ summary.final_analysis or "—" }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Training Metrics & Forecast Table -->
+  <div class="col-lg-5">
+    <div class="sv-card mb-4">
+      <h3 class="h6 fw-semibold mb-2">Training &amp; Historical Specs</h3>
+      <table class="table sv-table small">
+        <tbody>
+          <tr><td class="text-muted-sv">Period</td><td class="text-end">{{ prediction.period_label or "—" }}</td></tr>
+          <tr><td class="text-muted-sv">Target Formulation</td><td class="text-end mono">{{ "Log Returns" if prediction.target_mode == "log_return" else "Raw Price" }}</td></tr>
+          <tr><td class="text-muted-sv">Historical Records</td><td class="text-end mono">{{ hist_stats.total_records or "—" }}</td></tr>
+          <tr><td class="text-muted-sv">Train / Val / Test</td><td class="text-end mono">{{ training.train_samples if training else "—" }} / {{ training.val_samples if training and training.val_samples is defined else "—" }} / {{ training.test_samples if training else "—" }}</td></tr>
+          <tr><td class="text-muted-sv">Directional Accuracy</td><td class="text-end mono">{% if prediction.metrics and prediction.metrics.directional_accuracy is not none and prediction.metrics.directional_accuracy is defined %}{{ "%.1f%%"|format(prediction.metrics.directional_accuracy) }}{% else %}—{% endif %}</td></tr>
+          <tr><td class="text-muted-sv">Naive Baseline MAE / R²</td><td class="text-end mono">{% if prediction.naive_metrics %}{{ "%.2f"|format(prediction.naive_metrics.mae) }} / {{ "%.4f"|format(prediction.naive_metrics.r2_score) if prediction.naive_metrics.r2_score is not none else "—" }}{% else %}—{% endif %}</td></tr>
+          <tr><td class="text-muted-sv">Epochs / Best Epoch</td><td class="text-end mono">{{ training.epochs if training else "—" }} / {{ training.best_epoch if training else "—" }}</td></tr>
+          <tr><td class="text-muted-sv">Final Train / Val Loss</td><td class="text-end mono">{{ "%.5f"|format(training.final_train_loss) if training and training.final_train_loss is not none else "—" }} / {{ "%.5f"|format(training.final_val_loss) if training and training.final_val_loss is not none else "—" }}</td></tr>
+          <tr><td class="text-muted-sv">Annualized Volatility</td><td class="text-end mono">{{ "%.2f%%"|format(hist_stats.annualized_volatility_percent) if hist_stats.annualized_volatility_percent is defined else "—" }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sv-card">
+      <h3 class="h6 fw-semibold mb-2">Predicted Price Schedule</h3>
+      <div class="table-responsive" style="max-height:290px;">
+        <table class="table sv-table small">
+          <thead><tr><th>Step</th><th>Date</th><th>Forecast</th><th>% vs Ref</th></tr></thead>
+          <tbody>
+            {% for price in prediction.predicted_prices %}
+              {% set fdate = prediction.forecast_dates[loop.index0] if prediction.forecast_dates and loop.index0 < prediction.forecast_dates|length else 'Day +' ~ loop.index %}
+              {% set chg = ((price - prediction.current_price) / prediction.current_price * 100) if prediction.current_price > 0 else 0 %}
+              <tr>
+                <td class="mono text-faint">+{{ loop.index }}</td>
+                <td>{{ fdate }}</td>
+                <td class="mono fw-semibold">{{ price | fmt_currency(cur) }}</td>
+                <td class="mono {% if chg >= 0 %}text-emerald{% else %}text-rose{% endif %}">{{ chg | fmt_pct }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if prediction.comparison_table %}
+<div class="sv-card mb-4">
+  <h3 class="h6 fw-semibold mb-2">Unseen Test Set: Actual vs. Predicted Comparison</h3>
+  <div class="table-responsive" style="max-height:320px;">
+    <table class="table sv-table table-hover small">
+      <thead>
+        <tr><th>Date</th><th>Actual Price</th><th>Predicted Price</th><th>Absolute Error</th><th>Percentage Error</th></tr>
+      </thead>
+      <tbody>
+        {% for row in prediction.comparison_table | reverse %}
+          <tr>
+            <td class="mono">{{ row.date }}</td>
+            <td class="mono">{{ row.actual | fmt_currency(cur) }}</td>
+            <td class="mono text-amber">{{ row.predicted | fmt_currency(cur) }}</td>
+            <td class="mono">{{ row.abs_error | fmt_currency(cur) }}</td>
+            <td class="mono">{{ "%.2f%%"|format(row.pct_error) }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="sv-disclaimer">
+  <i class="bi bi-exclamation-triangle me-2"></i>
+  <strong>Disclaimer:</strong> {{ app_name }} forecasts are generated by a machine learning model trained solely on historical data. These estimates are not guaranteed future market prices or financial advice.
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const chartData = {
+      currency_symbol: {{ cur | tojson }},
+      historical_dates: {{ ((history.historical_data.dates if history and history.historical_data else [])[-120:]) | tojson }},
+      historical_close: {{ ((history.historical_data.close if history and history.historical_data else [])[-120:]) | tojson }},
+      test_dates: {{ (history.predicted_data.test_dates if history and history.predicted_data else []) | tojson }},
+      test_predicted: {{ (history.predicted_data.test_predicted if history and history.predicted_data else []) | tojson }},
+      forecast_dates: {{ (prediction.forecast_dates or []) | tojson }},
+      forecast_prices: {{ (prediction.predicted_prices or []) | tojson }},
+    };
+    StockVision.buildForecastChart('summaryForecastChart', chartData);
+  });
+</script>
+{% endblock %}

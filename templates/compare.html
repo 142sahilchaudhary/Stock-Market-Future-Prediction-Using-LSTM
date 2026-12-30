@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Compare Predictions — {{ app_name }}{% endblock %}
+{% block page_title %}Prediction Comparison{% endblock %}
+{% block page_subtitle %}Side-by-side evaluation of selected LSTM runs from your MongoDB history{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{{ url_for('history.list_history') }}" class="btn btn-sv-outline btn-sm">
+    <i class="bi bi-arrow-left me-1"></i> Back to History
+  </a>
+</div>
+
+<div class="sv-card">
+  <div class="table-responsive">
+    <table class="table sv-table">
+      <thead>
+        <tr>
+          <th>Metric</th>
+          {% for item in items %}
+            <th class="mono text-cyan">{{ item.prediction.ticker_symbol }} <span class="text-faint fw-normal">({{ item.prediction.forecast_horizon }}D)</span></th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="text-muted-sv">Company</td>
+          {% for item in items %}<td>{{ item.prediction.company_name or item.prediction.ticker_symbol }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Model</td>
+          {% for item in items %}<td class="mono small">{{ item.prediction.model_name }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Reference Close</td>
+          {% for item in items %}<td class="mono">{{ item.prediction.current_price | fmt_currency(item.prediction.currency_symbol or '$') }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Projected End Price</td>
+          {% for item in items %}
+            {% set endp = item.prediction.predicted_prices[-1] if item.prediction.predicted_prices else item.prediction.current_price %}
+            <td class="mono fw-semibold">{{ endp | fmt_currency(item.prediction.currency_symbol or '$') }}</td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Estimated Change %</td>
+          {% for item in items %}
+            <td class="mono fw-semibold {% if item.prediction.predicted_change_percent >= 0 %}text-emerald{% else %}text-rose{% endif %}">
+              {{ item.prediction.predicted_change_percent | fmt_pct }}
+            </td>
+          {% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">MAE</td>
+          {% for item in items %}<td class="mono">{{ "%.4f"|format(item.training.mae) if item.training and item.training.mae is not none else "—" }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">RMSE</td>
+          {% for item in items %}<td class="mono">{{ "%.4f"|format(item.training.rmse) if item.training and item.training.rmse is not none else "—" }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">MAPE</td>
+          {% for item in items %}<td class="mono">{{ "%.2f%%"|format(item.training.mape) if item.training and item.training.mape is not none else "N/A" }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">R² Score</td>
+          {% for item in items %}<td class="mono">{{ "%.4f"|format(item.training.r2_score) if item.training and item.training.r2_score is not none else "N/A" }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Epochs</td>
+          {% for item in items %}<td class="mono">{{ item.training.epochs if item.training else "—" }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Run Date</td>
+          {% for item in items %}<td class="small text-faint">{{ item.prediction.created_at | fmt_dt("%Y-%m-%d %H:%M UTC") }}</td>{% endfor %}
+        </tr>
+        <tr>
+          <td class="text-muted-sv">Actions</td>
+          {% for item in items %}
+            <td>
+              <a href="{{ url_for('history.summary', prediction_id=item.prediction._id) }}" class="btn btn-sv-outline btn-sm py-0 px-2">Summary</a>
+              <a href="{{ url_for('history.download_pdf', prediction_id=item.prediction._id) }}" class="btn btn-sv-primary btn-sm py-0 px-2">PDF</a>
+            </td>
+          {% endfor %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

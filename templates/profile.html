@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}Profile & Security — {{ app_name }}{% endblock %}
+{% block page_title %}Profile &amp; Account Security{% endblock %}
+{% block page_subtitle %}Manage your personal account details, password, and audit activity log{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <!-- Account Summary Card -->
+  <div class="col-lg-4">
+    <div class="sv-card h-100">
+      <div class="text-center pb-3 border-bottom border-secondary border-opacity-10">
+        <div class="sv-kpi-icon mx-auto mb-3" style="width:68px;height:68px;font-size:1.8rem;">
+          <i class="bi bi-person-fill"></i>
+        </div>
+        <h2 class="h5 fw-bold mb-0">{{ current_user.full_name }}</h2>
+        <div class="text-cyan small mono">@{{ current_user.username }}</div>
+        <div class="text-faint small mt-1">{{ current_user.email }}</div>
+      </div>
+      <div class="pt-3 small d-grid gap-2">
+        <div class="d-flex justify-content-between">
+          <span class="text-muted-sv">Member Since</span>
+          <span>{{ current_user.created_at | fmt_dt("%Y-%m-%d") }}</span>
+        </div>
+        <div class="d-flex justify-content-between">
+          <span class="text-muted-sv">Total Predictions</span>
+          <span class="fw-semibold text-cyan">{{ stats.total_predictions }}</span>
+        </div>
+        <div class="d-flex justify-content-between">
+          <span class="text-muted-sv">Stocks Analyzed</span>
+          <span class="fw-semibold">{{ stats.total_stocks_analyzed }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit Profile Form -->
+  <div class="col-lg-4">
+    <div class="sv-card h-100">
+      <h3 class="h6 fw-semibold mb-3"><i class="bi bi-pencil-square me-1 text-cyan"></i> Update Profile</h3>
+      <form method="POST" action="{{ url_for('profile.update') }}" novalidate>
+        {{ profile_form.hidden_tag() }}
+        <div class="mb-3">
+          {{ profile_form.full_name.label(class="form-label") }}
+          {{ profile_form.full_name(class="form-control") }}
+        </div>
+        <div class="mb-3">
+          {{ profile_form.username.label(class="form-label") }}
+          {{ profile_form.username(class="form-control mono") }}
+        </div>
+        <div class="mb-3">
+          {{ profile_form.email.label(class="form-label") }}
+          {{ profile_form.email(class="form-control") }}
+        </div>
+        {{ profile_form.submit(class="btn btn-sv-primary w-100") }}
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Form -->
+  <div class="col-lg-4">
+    <div class="sv-card h-100">
+      <h3 class="h6 fw-semibold mb-3"><i class="bi bi-shield-lock me-1 text-cyan"></i> Change Password</h3>
+      <form method="POST" action="{{ url_for('profile.change_password') }}" novalidate>
+        {{ password_form.hidden_tag() }}
+        <div class="mb-3">
+          {{ password_form.current_password.label(class="form-label") }}
+          {{ password_form.current_password(class="form-control", autocomplete="current-password") }}
+        </div>
+        <div class="mb-3">
+          {{ password_form.new_password.label(class="form-label") }}
+          {{ password_form.new_password(class="form-control", placeholder="Min 8 chars, letters + digits", autocomplete="new-password") }}
+        </div>
+        <div class="mb-3">
+          {{ password_form.confirm_password.label(class="form-label") }}
+          {{ password_form.confirm_password(class="form-control", autocomplete="new-password") }}
+        </div>
+        {{ password_form.submit(class="btn btn-sv-outline w-100") }}
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Paginated Activity Log -->
+<div class="sv-card">
+  <h3 class="h6 fw-semibold mb-3"><i class="bi bi-activity me-1 text-cyan"></i> Account Activity History</h3>
+  {% if activity_page.items %}
+    <div class="table-responsive">
+      <table class="table sv-table">
+        <thead>
+          <tr><th>Event Type</th><th>Description</th><th class="text-end">Timestamp (UTC)</th></tr>
+        </thead>
+        <tbody>
+          {% for act in activity_page['items'] %}
+            <tr>
+              <td><span class="sv-badge sv-badge-cyan mono">{{ act.activity_type }}</span></td>
+              <td class="small">{{ act.description }}</td>
+              <td class="text-end text-faint small mono">{{ act.timestamp | fmt_dt("%Y-%m-%d %H:%M:%S") }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if activity_page.pages > 1 %}
+      <nav class="mt-3">
+        <ul class="pagination pagination-sm justify-content-center mb-0">
+          <li class="page-item {% if not activity_page.has_prev %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('profile.index', page=activity_page.page - 1) }}">Previous</a>
+          </li>
+          <li class="page-item disabled"><span class="page-link">Page {{ activity_page.page }} of {{ activity_page.pages }}</span></li>
+          <li class="page-item {% if not activity_page.has_next %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('profile.index', page=activity_page.page + 1) }}">Next</a>
+          </li>
+        </ul>
+      </nav>
+    {% endif %}
+  {% else %}
+    <p class="text-faint small mb-0">No recorded account activity yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
